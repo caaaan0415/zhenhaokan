@@ -112,10 +112,12 @@ final class PlayerModel {
         }
     }
 
-    var danmakuSupported: Bool {
+    var danmakuAvailable: Bool {
         guard let plan else { return false }
-        return danmakuOn && !plan.local && !plan.session.isEmpty && !plan.danmakuId.isEmpty
+        return !plan.local && !plan.session.isEmpty && !plan.danmakuId.isEmpty
     }
+
+    var danmakuSupported: Bool { danmakuOn && danmakuAvailable }
 
     func start() async {
         PlayerDiagnostics.log("start drama=\(drama.id) episode=\(episodeNumber) position=\(startPosition)")
@@ -673,6 +675,10 @@ final class PlayerModel {
     }
 
     func toggleDanmaku() {
+        if plan != nil, !danmakuAvailable {
+            app.toast.show(drama.source == "hongguo" ? "本集暂时取不到弹幕" : "当前片源没有弹幕，红果才有", style: .info)
+            return
+        }
         danmakuOn.toggle()
         app.settings.danmaku = danmakuOn
         if danmakuOn {
@@ -776,6 +782,13 @@ final class PlayerModel {
         danmakuTask = Task { await loadDanmakuWindow(start: start) }
     }
 
+    private func reportDanmakuFailure(_ error: Error) {
+        guard danmakuOn, !closed else { return }
+        if danmakuItems.isEmpty, let plan, !plan.danmakuId.isEmpty {
+            app.toast.show("弹幕加载失败：\(error.localizedDescription)", style: .error)
+        }
+    }
+
     private func loadDanmakuWindow(start: Int? = nil) async {
         guard danmakuOn, let plan, !plan.local, !plan.danmakuId.isEmpty else { return }
         let window = start ?? (Int(position * 1000) / 30000 * 30000)
@@ -795,7 +808,7 @@ final class PlayerModel {
                 for key in keys.dropLast(6) { danmakuPages.removeValue(forKey: key) }
             }
         } catch {
-            // 弹幕失败不影响播放。
+            reportDanmakuFailure(error)
         }
         danmakuTask = nil
     }

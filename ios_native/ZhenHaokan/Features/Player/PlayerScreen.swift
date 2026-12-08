@@ -390,7 +390,7 @@ private struct PlayerContentView: View {
                     PlayerPill(title: "画面", systemImage: "slider.horizontal.3") {
                         model.showPicture = true
                     }
-                    PlayerPill(title: "弹幕", systemImage: "text.bubble", selected: model.danmakuOn) {
+                    PlayerPill(title: "弹幕", systemImage: "text.bubble", selected: model.danmakuSupported) {
                         model.toggleDanmaku()
                     }
                     Spacer(minLength: 0)
