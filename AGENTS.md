@@ -17,7 +17,7 @@ Flutter / Android / Windows / Linux / Web 版本不在本目录，不要再往�
 
 ## 交付与验证
 
-- 直接在本目录维护源码，临时目录只放构建缓存和验证产物。
+- 直接在本目录维护源码，构建缓存和验证产物放在隐藏目录 `.work/`（聚焦搜索不索引隐藏目录，避免 Launchpad 里出现重复的构建副本）；源码树里不要留 `.app`。
 - 改完必须能编过：iOS 用 `python3 scripts/build_ios_native.py --simulator`，macOS 用 `python3 scripts/build_macos_native.py`。
 - 真机安装：`python3 scripts/build_ios_native.py --device --install`（需要手机解锁并信任本机）。
 - 没有在对应平台上实际跑通的改动，要在回复和 README 里明确标注是开发快照，不能写成已验收。

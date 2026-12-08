@@ -12,6 +12,7 @@
 		06B452B831622D4F30D58741 /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02AF55B61407BFE205BCCBA4 /* Motion.swift */; };
 		0853D78333B9DF87AB36CCC6 /* libswscale.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1CBB09D362E1D7A1F41B86B2 /* libswscale.framework */; };
 		0F5B8E88236C63A045694202 /* DownloadsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 825943A0498CA2360F35B966 /* DownloadsModel.swift */; };
+		12130B564C07A47EEB418EEA /* ZhenHaokanUpdater in Resources */ = {isa = PBXBuildFile; fileRef = 79889A71F708D3EF5E82A69B /* ZhenHaokanUpdater */; };
 		135453C63E42CD6D51F8FF33 /* DramaDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 919FBE594952B4D13939294C /* DramaDetailView.swift */; };
 		161AC93B9A38F5A642A1EBB9 /* PlayerScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51E8DB194B4D919206B37C48 /* PlayerScreen.swift */; };
 		1A10AF67D8F5E1561706856B /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6990BFE74507874E1CC5D61 /* Components.swift */; };
@@ -65,7 +66,6 @@
 		A0F107DDECF9AB8761C5C01D /* LocalLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65899C81285E13D3D71B0E3E /* LocalLibrary.swift */; };
 		A17BF3CF6ED7D100C3FB2538 /* UpdateService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F870D7AD6B219BC39AF7081C /* UpdateService.swift */; };
 		A8A82A961DE42043EBC83FFF /* LibraryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD08E71EDDCB9C6978BB91BC /* LibraryModel.swift */; };
-		AE11C79A1D5F0A4F08DE0441 /* ZhenHaokanUpdater.app in Resources */ = {isa = PBXBuildFile; fileRef = 2D759345ACBD9FFE50D576C5 /* ZhenHaokanUpdater.app */; };
 		AE90698B29AA89D8A1753316 /* SourceSwitcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EB10A5C661D011A63E5804B /* SourceSwitcher.swift */; };
 		B232D5B54B3084523C02300C /* FoldState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0A273F786293B9F348ACA1 /* FoldState.swift */; };
 		BE8F074300EC91A260B1EDE9 /* HeroPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06AEA7B3894CF12D11A0DA7C /* HeroPreview.swift */; };
@@ -120,7 +120,6 @@
 		21852A9A3B20FC8DD333C780 /* ffmpegkit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ffmpegkit.framework; path = Frameworks/ffmpegkit.framework; sourceTree = "<group>"; };
 		24C44DCA03E6A063BDB82706 /* Log.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Log.swift; sourceTree = "<group>"; };
 		2878578091BF381480A44FE6 /* AVKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVKit.framework; path = System/Library/Frameworks/AVKit.framework; sourceTree = SDKROOT; };
-		2D759345ACBD9FFE50D576C5 /* ZhenHaokanUpdater.app */ = {isa = PBXFileReference; lastKnownFileType = wrapper.application; path = ZhenHaokanUpdater.app; sourceTree = "<group>"; };
 		2DF8AFD368B863E0D7CB5A46 /* HeroPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeroPage.swift; sourceTree = "<group>"; };
 		31A8C6F94B6399633895FE72 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		355A1E3E1E40A421EAAF6618 /* ZhenHaokanMac-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "ZhenHaokanMac-Bridging-Header.h"; sourceTree = "<group>"; };
@@ -146,6 +145,7 @@
 		73C8AE8EE7863A8EF8BC6C25 /* CoreVideo.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreVideo.framework; path = System/Library/Frameworks/CoreVideo.framework; sourceTree = SDKROOT; };
 		76623EE6D776A0269A1240AD /* FFmpegDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FFmpegDecoder.swift; sourceTree = "<group>"; };
 		7809D0B60651F4A038C26C56 /* libavutil.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = libavutil.framework; path = Frameworks/libavutil.framework; sourceTree = "<group>"; };
+		79889A71F708D3EF5E82A69B /* ZhenHaokanUpdater */ = {isa = PBXFileReference; path = ZhenHaokanUpdater; sourceTree = "<group>"; };
 		7A6556176E3809923180660A /* MainTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabs.swift; sourceTree = "<group>"; };
 		7EB10A5C661D011A63E5804B /* SourceSwitcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceSwitcher.swift; sourceTree = "<group>"; };
 		825943A0498CA2360F35B966 /* DownloadsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsModel.swift; sourceTree = "<group>"; };
@@ -267,6 +267,7 @@
 		569BE022890B84977907F152 /* ZhenHaokanMac */ = {
 			isa = PBXGroup;
 			children = (
+				D459DA545BA49346E3FBD258 /* Updater */,
 				4621612EEB210940BBEC2890 /* Assets.xcassets */,
 				9F76F99D1BEA2AC997B82FE1 /* Info.plist */,
 				355A1E3E1E40A421EAAF6618 /* ZhenHaokanMac-Bridging-Header.h */,
@@ -403,6 +404,14 @@
 			path = Features;
 			sourceTree = "<group>";
 		};
+		D459DA545BA49346E3FBD258 /* Updater */ = {
+			isa = PBXGroup;
+			children = (
+				79889A71F708D3EF5E82A69B /* ZhenHaokanUpdater */,
+			);
+			path = Updater;
+			sourceTree = "<group>";
+		};
 		D4AB033E1373F9F5E8E7BDEF /* Downloads */ = {
 			isa = PBXGroup;
 			children = (
@@ -442,19 +451,10 @@
 			path = Library;
 			sourceTree = "<group>";
 		};
-		E36E436A6DBCCD962FF55907 /* Helpers */ = {
-			isa = PBXGroup;
-			children = (
-				2D759345ACBD9FFE50D576C5 /* ZhenHaokanUpdater.app */,
-			);
-			path = Helpers;
-			sourceTree = "<group>";
-		};
 		F3EC0305C810BCC03B47E675 = {
 			isa = PBXGroup;
 			children = (
 				CDF7B2A4DC565A0DD39314AD /* 真好看 */,
-				E36E436A6DBCCD962FF55907 /* Helpers */,
 				569BE022890B84977907F152 /* ZhenHaokanMac */,
 				1373E84CA9AD6E8B5CB5FDD4 /* Frameworks */,
 				67807241B10870F146B3023A /* Products */,
@@ -525,7 +525,7 @@
 			files = (
 				937CF7088C3C19D296E2EB52 /* Assets.xcassets in Resources */,
 				96DD7E2C5DAF2531EE2E0CFC /* Assets.xcassets in Resources */,
-				AE11C79A1D5F0A4F08DE0441 /* ZhenHaokanUpdater.app in Resources */,
+				12130B564C07A47EEB418EEA /* ZhenHaokanUpdater in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -653,7 +653,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 12;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = RJ8PT64JWW;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -742,7 +742,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 12;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = RJ8PT64JWW;
 				ENABLE_PREVIEWS = YES;

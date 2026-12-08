@@ -25,6 +25,8 @@ scripts/                构建、打包、上传、收尾同步
 
 需要 Xcode 27.2、XcodeGen、Go；首次构建前本机要跑过一次 Flutter 版依赖，让 FFmpegKit 落到 pub 缓存（构建脚本会自动链接所需 framework）。
 
+构建产物统一放在隐藏目录 `.work/`：聚焦搜索和 Launchpad 不索引隐藏目录，安装和调试时不会出现一堆同名的「真好看」副本。
+
 ### iOS
 
 ```bash
@@ -40,7 +42,7 @@ python3 scripts/build_ios_native.py --device --install   # 真机安装（手机
 python3 scripts/build_macos_native.py --run               # 构建并启动
 ```
 
-产物在 `work/macos-native/DerivedData/Build/Products/Debug/真好看.app`，可以拷到「应用程序」。开发构建用本机开发者证书签名，首次打开可能需要在「系统设置 › 隐私与安全性」里放行。
+产物在 `.work/macos-native/DerivedData/Build/Products/Debug/真好看.app`，可以拷到「应用程序」。开发构建用本机开发者证书签名，首次打开可能需要在「系统设置 › 隐私与安全性」里放行。
 
 ### macOS 自动更新
 

@@ -1,5 +1,5 @@
 # 构建与缓存
-work/
+.work/
 dist/
 native/build/
 **/DerivedData/
@@ -13,7 +13,7 @@ native/build/
 ios/DuanjuCore/
 ios_native/Frameworks/
 macos_native/Frameworks/
-macos_native/Helpers/
+macos_native/ZhenHaokanMac/Updater/
 native/modulecore/bundled/.gitkeep
 
 # 签名与个人配置

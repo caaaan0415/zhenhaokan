@@ -17,7 +17,7 @@ SOURCE_FILES = {
     '.gitattributes', '.gitignore', 'AGENTS.md', 'README.md', 'LICENSE',
 }
 EXCLUDED_DIRECTORIES = {
-    '.git', '.build', 'build', 'dist', 'work', 'DerivedData', 'Frameworks', 'Helpers',
+    '.git', '.build', 'build', 'dist', '.work', 'DerivedData', 'Frameworks', 'Helpers',
     '__pycache__', '.pytest_cache', '.DS_Store', 'xcuserdata', 'Pods', '.swiftpm',
 }
 EXCLUDED_NAMES = {
@@ -34,7 +34,7 @@ EXCLUDED_PATHS = {
     'ios/DuanjuCore',
     'native/build',
     'macos_native/Frameworks',
-    'macos_native/Helpers',
+    'macos_native/ZhenHaokanMac/Updater',
 }
 REQUIRED_FILES = {
     'AGENTS.md', 'README.md', 'LICENSE',

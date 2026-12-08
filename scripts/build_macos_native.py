@@ -9,32 +9,8 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 project_dir = root / 'macos_native'
 project_file = project_dir / 'ZhenHaokanMac.xcodeproj'
-derived_data = root / 'work' / 'macos-native' / 'DerivedData'
+derived_data = root / '.work' / 'macos-native' / 'DerivedData'
 bundle_id = 'com.chenshengquan.zhenhaokan.mac'
-
-UPDATER_INFO = """<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-\t<key>CFBundleExecutable</key>
-\t<string>ZhenHaokanUpdater</string>
-\t<key>CFBundleIdentifier</key>
-\t<string>com.chenshengquan.zhenhaokan.mac.updater</string>
-\t<key>CFBundleName</key>
-\t<string>真好看更新</string>
-\t<key>CFBundlePackageType</key>
-\t<string>APPL</string>
-\t<key>CFBundleShortVersionString</key>
-\t<string>1.0</string>
-\t<key>CFBundleVersion</key>
-\t<string>1</string>
-\t<key>LSMinimumSystemVersion</key>
-\t<string>15.0</string>
-\t<key>LSUIElement</key>
-\t<true/>
-</dict>
-</plist>
-"""
 
 FFMPEG_FRAMEWORKS = (
     'ffmpegkit', 'libavcodec', 'libavdevice', 'libavfilter',
@@ -139,17 +115,13 @@ def build_updater():
         run([go, 'build', '-trimpath', '-ldflags=-s -w', '-o', str(output), './cmd/macos_updater'],
             cwd=root / 'native', env=build_env)
         outputs.append(output)
-    helper = project_dir / 'Helpers' / 'ZhenHaokanUpdater.app'
-    executable = helper / 'Contents' / 'MacOS' / 'ZhenHaokanUpdater'
-    executable.parent.mkdir(parents=True, exist_ok=True)
-    (helper / 'Contents' / 'Resources').mkdir(parents=True, exist_ok=True)
+    helper = project_dir / 'ZhenHaokanMac' / 'Updater' / 'ZhenHaokanUpdater'
+    helper.parent.mkdir(parents=True, exist_ok=True)
     if len(outputs) > 1:
-        run(['xcrun', 'lipo', '-create', *[str(value) for value in outputs], '-output', str(executable)])
+        run(['xcrun', 'lipo', '-create', *[str(value) for value in outputs], '-output', str(helper)])
     else:
-        shutil.copy2(outputs[0], executable)
-    executable.chmod(0o755)
-    (helper / 'Contents' / 'Info.plist').write_text(UPDATER_INFO, encoding='utf-8')
-    (helper / 'Contents' / 'PkgInfo').write_text('APPL????', encoding='ascii')
+        shutil.copy2(outputs[0], helper)
+    helper.chmod(0o755)
     print('已生成更新助手：' + str(helper), flush=True)
 
 

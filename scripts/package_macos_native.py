@@ -49,12 +49,12 @@ def main():
     if not options.no_build:
         run([sys.executable, str(root / 'scripts' / 'build_macos_native.py'),
              '--configuration', 'Release'])
-    products = root / 'work' / 'macos-native' / 'DerivedData' / 'Build' / 'Products' / 'Release'
+    products = root / '.work' / 'macos-native' / 'DerivedData' / 'Build' / 'Products' / 'Release'
     apps = sorted(path for path in products.glob('*.app') if path.is_dir())
     if not apps:
         raise SystemExit('缺少 macOS Release 产物：' + str(products))
     app = apps[0]
-    if not (app / 'Contents' / 'Resources' / 'ZhenHaokanUpdater.app' / 'Contents' / 'MacOS' / 'ZhenHaokanUpdater').is_file():
+    if not (app / 'Contents' / 'Resources' / 'ZhenHaokanUpdater').is_file():
         raise SystemExit('应用里没有更新助手，请重新构建。')
 
     output = root / 'dist' / 'macos-native'

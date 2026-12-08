@@ -12,8 +12,8 @@ from build_ios import build_core
 root = Path(__file__).resolve().parents[1]
 project_dir = root / 'ios_native'
 project_file = project_dir / 'ZhenHaokan.xcodeproj'
-derived_data = root / 'work' / 'ios-native' / 'DerivedData'
-device_data = root / 'work' / 'ios-native' / 'DeviceData'
+derived_data = root / '.work' / 'ios-native' / 'DerivedData'
+device_data = root / '.work' / 'ios-native' / 'DeviceData'
 bundle_id = 'com.chenshengquan.zhenhaokan'
 
 

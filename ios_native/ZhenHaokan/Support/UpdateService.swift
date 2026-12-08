@@ -225,13 +225,10 @@ final class UpdateService {
     }
 
     private func launchHelper(dmg: URL) throws {
-        guard let helper = Bundle.main.url(forResource: "ZhenHaokanUpdater", withExtension: "app") else {
+        guard let executable = Bundle.main.url(forResource: "ZhenHaokanUpdater", withExtension: nil) else {
             throw UpdateFailure("更新程序缺失")
         }
-        let staged = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ZhenHaokanUpdater-\(UUID().uuidString).app")
-        let copied = run("/usr/bin/ditto", [helper.path, staged.path])
-        guard copied == 0 else { throw UpdateFailure("更新程序缺失") }
+        let staged = try stageHelper(from: executable)
         let opened = run("/usr/bin/open", [
             "-n", "-a", staged.path, "--args",
             "--pid", "\(ProcessInfo.processInfo.processIdentifier)",
@@ -241,6 +238,31 @@ final class UpdateService {
         guard opened == 0 else { throw UpdateFailure("无法启动更新程序") }
         log("diagnostics helper launched")
         NSApp.terminate(nil)
+    }
+
+    private func stageHelper(from executable: URL) throws -> URL {
+        let bundle = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ZhenHaokanUpdater-\(UUID().uuidString).app")
+        let macOS = bundle.appendingPathComponent("Contents/MacOS")
+        let contents = bundle.appendingPathComponent("Contents")
+        try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
+        let binary = macOS.appendingPathComponent("ZhenHaokanUpdater")
+        try FileManager.default.copyItem(at: executable, to: binary)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary.path)
+        let info: [String: Any] = [
+            "CFBundleExecutable": "ZhenHaokanUpdater",
+            "CFBundleIdentifier": "com.chenshengquan.zhenhaokan.mac.updater",
+            "CFBundleName": "真好看更新",
+            "CFBundlePackageType": "APPL",
+            "CFBundleShortVersionString": "1.0",
+            "CFBundleVersion": "1",
+            "LSUIElement": true,
+            "LSMinimumSystemVersion": "15.0",
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        try data.write(to: contents.appendingPathComponent("Info.plist"))
+        try "APPL????".data(using: .ascii)?.write(to: contents.appendingPathComponent("PkgInfo"))
+        return bundle
     }
 
     private func run(_ tool: String, _ arguments: [String]) -> Int32 {
