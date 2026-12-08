@@ -1,0 +1,1145 @@
+0x1005c5180: ldr	x16, [x28, #0x10]
+0x1005c5184: sub	x17, sp, #0xbc0
+0x1005c5188: cmp	x17, x16
+0x1005c518c: b.ls	0x1005c6338 <_crosscall2+0x2a5c08>
+0x1005c5190: sub	x20, sp, #0xc40
+0x1005c5194: stp	x29, x30, [x20, #-0x8]
+0x1005c5198: mov	sp, x20
+0x1005c519c: sub	x29, sp, #0x8
+0x1005c51a0: str	x0, [sp, #0xcc0]
+0x1005c51a4: str	x2, [sp, #0xcd0]
+0x1005c51a8: str	x5, [sp, #0xce8]
+0x1005c51ac: add	x21, sp, #0x320
+0x1005c51b0: add	x20, sp, #0xc48
+0x1005c51b4: adr	x27, 0x1005c51c4 <_crosscall2+0x2a4a94>
+0x1005c51b8: stp	x29, x27, [sp, #-0x18]
+0x1005c51bc: sub	x29, sp, #0x18
+0x1005c51c0: bl	0x10007f248 <__cgo_topofstack+0x738>   ; CALL runtime.duffcopy
+0x1005c51c4: sub	x29, sp, #0x8
+0x1005c51c8: ldr	x7, [sp, #0xcb8]
+0x1005c51cc: str	x7, [sp, #0x390]
+0x1005c51d0: add	x27, sp, #0x360
+0x1005c51d4: ldp	x7, x8, [x27]
+0x1005c51d8: add	x27, sp, #0x370
+0x1005c51dc: ldp	x9, x10, [x27]
+0x1005c51e0: add	x27, sp, #0x380
+0x1005c51e4: ldp	x11, x12, [x27]
+0x1005c51e8: ldr	x13, [sp, #0x390]
+0x1005c51ec: add	x27, sp, #0x3b0
+0x1005c51f0: stp	x7, x8, [x27]
+0x1005c51f4: add	x27, sp, #0x3c0
+0x1005c51f8: stp	x9, x10, [x27]
+0x1005c51fc: add	x27, sp, #0x3d0
+0x1005c5200: stp	x11, x12, [x27]
+0x1005c5204: str	x13, [sp, #0x3e0]
+0x1005c5208: ldr	x7, [sp, #0x3b8]
+0x1005c520c: cbnz	x7, 0x1005c5224 <_crosscall2+0x2a4af4>
+0x1005c5210: adrp	x7, 0x100895000 <dyld_stub_binder+0x100895000>
+0x1005c5214: add	x7, x7, #0xa16
+0x1005c5218: mov	x8, #0x28               ; =40
+0x1005c521c: add	x27, sp, #0x3b0
+0x1005c5220: stp	x7, x8, [x27]
+0x1005c5224: ldr	x7, [sp, #0x3c0]
+0x1005c5228: cbnz	x7, 0x1005c5234 <_crosscall2+0x2a4b04>
+0x1005c522c: ldr	x7, [sp, #0x338]
+0x1005c5230: str	x7, [sp, #0x3c0]
+0x1005c5234: ldr	x7, [sp, #0x3d0]
+0x1005c5238: cbnz	x7, 0x1005c524c <_crosscall2+0x2a4b1c>
+0x1005c523c: add	x27, sp, #0x350
+0x1005c5240: ldp	x7, x8, [x27]
+0x1005c5244: add	x27, sp, #0x3c8
+0x1005c5248: stp	x7, x8, [x27]
+0x1005c524c: ldr	x7, [sp, #0x3e0]
+0x1005c5250: cbnz	x7, 0x1005c525c <_crosscall2+0x2a4b2c>
+0x1005c5254: add	x27, sp, #0x3d8
+0x1005c5258: stp	x5, x6, [x27]
+0x1005c525c: str	w4, [sp, #0xce0]
+0x1005c5260: add	x27, sp, #0x3b0
+0x1005c5264: ldp	x5, x6, [x27]
+0x1005c5268: add	x27, sp, #0x3c0
+0x1005c526c: ldp	x7, x8, [x27]
+0x1005c5270: add	x27, sp, #0x3d0
+0x1005c5274: ldp	x9, x10, [x27]
+0x1005c5278: ldr	x11, [sp, #0x3e0]
+0x1005c527c: add	x27, sp, #0x320
+0x1005c5280: stp	x5, x6, [x27]
+0x1005c5284: add	x27, sp, #0x330
+0x1005c5288: stp	x7, x8, [x27]
+0x1005c528c: add	x27, sp, #0x340
+0x1005c5290: stp	x9, x10, [x27]
+0x1005c5294: str	x11, [sp, #0x350]
+0x1005c5298: add	x27, sp, #0x348
+0x1005c529c: ldp	x5, x6, [x27]
+0x1005c52a0: str	x6, [sp, #0x238]
+0x1005c52a4: str	x5, [sp, #0x718]
+0x1005c52a8: add	x27, sp, #0x93
+0x1005c52ac: stp	xzr, xzr, [x27]
+0x1005c52b0: cbz	x3, 0x1005c52f0 <_crosscall2+0x2a4bc0>
+0x1005c52b4: str	x0, [sp, #0xcc0]
+0x1005c52b8: str	x1, [sp, #0xcc8]
+0x1005c52bc: add	x0, sp, #0xe4
+0x1005c52c0: mov	x1, x2
+0x1005c52c4: mov	x2, x3
+0x1005c52c8: bl	0x10005f060 <__text+0x5dca0>   ; CALL runtime.stringtoslicebyte
+0x1005c52cc: bl	0x1001be710 <__cgo_topofstack+0x13fc00>   ; CALL crypto/md5.Sum
+0x1005c52d0: ldp	x3, x4, [sp, #0x8]
+0x1005c52d4: add	x27, sp, #0x93
+0x1005c52d8: stp	x3, x4, [x27]
+0x1005c52dc: ldr	x0, [sp, #0xcc0]
+0x1005c52e0: ldr	x1, [sp, #0xcc8]
+0x1005c52e4: ldr	w4, [sp, #0xce0]
+0x1005c52e8: ldr	x5, [sp, #0x718]
+0x1005c52ec: ldr	x6, [sp, #0x238]
+0x1005c52f0: mov	x2, xzr
+0x1005c52f4: b	0x1005c52fc <_crosscall2+0x2a4bcc>
+0x1005c52f8: add	x2, x2, #0x1
+0x1005c52fc: cmp	x1, x2
+0x1005c5300: b.le	0x1005c532c <_crosscall2+0x2a4bfc>
+0x1005c5304: ldrb	w3, [x0, x2]
+0x1005c5308: cmp	w3, #0x3f
+0x1005c530c: b.ne	0x1005c52f8 <_crosscall2+0x2a4bc8>
+0x1005c5310: sub	x3, x1, x2
+0x1005c5314: sub	x3, x3, #0x1
+0x1005c5318: neg	x7, x3
+0x1005c531c: add	x8, x2, #0x1
+0x1005c5320: and	x7, x8, x7, asr #63
+0x1005c5324: add	x7, x0, x7
+0x1005c5328: b	0x1005c5334 <_crosscall2+0x2a4c04>
+0x1005c532c: mov	x3, xzr
+0x1005c5330: mov	x7, xzr
+0x1005c5334: str	x3, [sp, #0x178]
+0x1005c5338: str	x7, [sp, #0x310]
+0x1005c533c: mov	w4, w4
+0x1005c5340: str	x4, [sp, #0x190]
+0x1005c5344: cmp	x7, #0x0
+0x1005c5348: adrp	x4, 0x101eb7000 <dyld_stub_binder+0x101eb7000>
+0x1005c534c: add	x4, x4, #0xca0
+0x1005c5350: csel	x0, x7, x4, ne
+0x1005c5354: mov	x1, x3
+0x1005c5358: mov	x2, x1
+0x1005c535c: bl	0x1005cd4b0 <_crosscall2+0x2acd80>   ; CALL hg-go/pkg/crypto.SM3
+0x1005c5360: str	x0, [sp, #0x2f8]
+0x1005c5364: str	x2, [sp, #0x150]
+0x1005c5368: str	x1, [sp, #0x148]
+0x1005c536c: nop
+0x1005c5370: nop
+0x1005c5374: ldr	w9, [sp, #0xce0]
+0x1005c5378: str	w9, [sp, #0xe0]
+0x1005c537c: add	x3, sp, #0x93
+0x1005c5380: orr	x4, xzr, #0x10
+0x1005c5384: mov	x5, x4
+0x1005c5388: add	x6, sp, #0xe0
+0x1005c538c: orr	x7, xzr, #0x4
+0x1005c5390: mov	x8, x7
+0x1005c5394: bl	0x1005c2870 <_crosscall2+0x2a2140>   ; CALL hg-go/pkg/crypto.hashF13
+0x1005c5398: str	x0, [sp, #0x308]
+0x1005c539c: str	x1, [sp, #0x168]
+0x1005c53a0: str	x2, [sp, #0x170]
+0x1005c53a4: adrp	x3, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c53a8: add	x3, x3, #0x4a0
+0x1005c53ac: adrp	x4, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c53b0: add	x4, x4, #0xcb8
+0x1005c53b4: add	x27, sp, #0x650
+0x1005c53b8: stp	x3, x4, [x27]
+0x1005c53bc: adrp	x4, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c53c0: add	x4, x4, #0x420
+0x1005c53c4: adrp	x5, 0x1013bd000 <dyld_stub_binder+0x1013bd000>
+0x1005c53c8: add	x5, x5, #0xc58
+0x1005c53cc: add	x27, sp, #0x660
+0x1005c53d0: stp	x4, x5, [x27]
+0x1005c53d4: adrp	x5, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c53d8: add	x5, x5, #0x260
+0x1005c53dc: adrp	x6, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c53e0: add	x6, x6, #0x980
+0x1005c53e4: add	x27, sp, #0x670
+0x1005c53e8: stp	x5, x6, [x27]
+0x1005c53ec: adrp	x6, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c53f0: add	x6, x6, #0xcc0
+0x1005c53f4: add	x27, sp, #0x680
+0x1005c53f8: stp	x3, x6, [x27]
+0x1005c53fc: adrp	x6, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5400: add	x6, x6, #0xcf0
+0x1005c5404: add	x27, sp, #0x690
+0x1005c5408: stp	x4, x6, [x27]
+0x1005c540c: adrp	x6, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5410: add	x6, x6, #0x980
+0x1005c5414: add	x27, sp, #0x6a0
+0x1005c5418: stp	x5, x6, [x27]
+0x1005c541c: adrp	x6, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5420: add	x6, x6, #0xcc8
+0x1005c5424: add	x27, sp, #0x6b0
+0x1005c5428: stp	x3, x6, [x27]
+0x1005c542c: adrp	x6, 0x1013bd000 <dyld_stub_binder+0x1013bd000>
+0x1005c5430: add	x6, x6, #0xf18
+0x1005c5434: add	x27, sp, #0x6c0
+0x1005c5438: stp	x4, x6, [x27]
+0x1005c543c: adrp	x6, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5440: add	x6, x6, #0x980
+0x1005c5444: add	x27, sp, #0x6d0
+0x1005c5448: stp	x5, x6, [x27]
+0x1005c544c: adrp	x6, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5450: add	x6, x6, #0xce0
+0x1005c5454: add	x27, sp, #0x6e0
+0x1005c5458: stp	x3, x6, [x27]
+0x1005c545c: adrp	x3, 0x1013bd000 <dyld_stub_binder+0x1013bd000>
+0x1005c5460: add	x3, x3, #0xf20
+0x1005c5464: add	x27, sp, #0x6f0
+0x1005c5468: stp	x4, x3, [x27]
+0x1005c546c: adrp	x3, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5470: add	x3, x3, #0x980
+0x1005c5474: add	x27, sp, #0x700
+0x1005c5478: stp	x5, x3, [x27]
+0x1005c547c: add	x0, sp, #0x650
+0x1005c5480: orr	x1, xzr, #0x4
+0x1005c5484: mov	x2, x1
+0x1005c5488: bl	0x1005cd260 <_crosscall2+0x2acb30>   ; CALL hg-go/pkg/crypto.Proto
+0x1005c548c: str	x0, [sp, #0x398]
+0x1005c5490: str	x1, [sp, #0x198]
+0x1005c5494: str	x2, [sp, #0x1a0]
+0x1005c5498: bl	0x100137980 <__cgo_topofstack+0xb8e70>   ; CALL math/rand.Uint32
+0x1005c549c: str	w0, [sp, #0x110]
+0x1005c54a0: mov	x0, #0x15               ; =21
+0x1005c54a4: bl	0x1001379d0 <__cgo_topofstack+0xb8ec0>   ; CALL math/rand.Intn
+0x1005c54a8: str	x0, [sp, #0x230]
+0x1005c54ac: mov	x0, #0x7d0              ; =2000
+0x1005c54b0: bl	0x1001379d0 <__cgo_topofstack+0xb8ec0>   ; CALL math/rand.Intn
+0x1005c54b4: add	x21, sp, #0x8
+0x1005c54b8: add	x20, sp, #0xc48
+0x1005c54bc: adr	x27, 0x1005c54cc <_crosscall2+0x2a4d9c>
+0x1005c54c0: stp	x29, x27, [sp, #-0x18]
+0x1005c54c4: sub	x29, sp, #0x18
+0x1005c54c8: bl	0x10007f248 <__cgo_topofstack+0x738>   ; CALL runtime.duffcopy
+0x1005c54cc: sub	x29, sp, #0x8
+0x1005c54d0: ldr	x3, [sp, #0x230]
+0x1005c54d4: add	x3, x3, #0x64
+0x1005c54d8: str	x3, [sp, #0x230]
+0x1005c54dc: mov	x3, #0x2711             ; =10001
+0x1005c54e0: add	x3, x3, x0
+0x1005c54e4: str	x3, [sp, #0x228]
+0x1005c54e8: ldr	x3, [sp, #0xcb8]
+0x1005c54ec: str	x3, [sp, #0x78]
+0x1005c54f0: ldr	x0, [sp, #0x718]
+0x1005c54f4: ldr	x1, [sp, #0x238]
+0x1005c54f8: bl	0x1005c4aa0 <_crosscall2+0x2a4370>   ; CALL hg-go/pkg/crypto.deviceProtoFor
+0x1005c54fc: str	x0, [sp, #0x710]
+0x1005c5500: str	x1, [sp, #0x220]
+0x1005c5504: str	x2, [sp, #0x218]
+0x1005c5508: adrp	x3, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c550c: add	x3, x3, #0x4a0
+0x1005c5510: adrp	x4, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5514: add	x4, x4, #0xcb8
+0x1005c5518: add	x27, sp, #0x5c0
+0x1005c551c: stp	x3, x4, [x27]
+0x1005c5520: ldr	x4, [sp, #0x190]
+0x1005c5524: str	x4, [sp, #0x2c8]
+0x1005c5528: adrp	x4, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c552c: add	x4, x4, #0x420
+0x1005c5530: add	x5, sp, #0x2c8
+0x1005c5534: add	x27, sp, #0x5d0
+0x1005c5538: stp	x4, x5, [x27]
+0x1005c553c: adrp	x5, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c5540: add	x5, x5, #0x260
+0x1005c5544: adrp	x6, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5548: add	x6, x6, #0x980
+0x1005c554c: add	x27, sp, #0x5e0
+0x1005c5550: stp	x5, x6, [x27]
+0x1005c5554: adrp	x6, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5558: add	x6, x6, #0xcc0
+0x1005c555c: add	x27, sp, #0x5f0
+0x1005c5560: stp	x3, x6, [x27]
+0x1005c5564: adrp	x6, 0x1013bd000 <dyld_stub_binder+0x1013bd000>
+0x1005c5568: add	x6, x6, #0xf38
+0x1005c556c: add	x27, sp, #0x600
+0x1005c5570: stp	x4, x6, [x27]
+0x1005c5574: adrp	x6, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5578: add	x6, x6, #0x980
+0x1005c557c: add	x27, sp, #0x610
+0x1005c5580: stp	x5, x6, [x27]
+0x1005c5584: adrp	x6, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5588: add	x6, x6, #0xcf8
+0x1005c558c: add	x27, sp, #0x620
+0x1005c5590: stp	x3, x6, [x27]
+0x1005c5594: adrp	x3, 0x1013bd000 <dyld_stub_binder+0x1013bd000>
+0x1005c5598: add	x3, x3, #0xf40
+0x1005c559c: add	x27, sp, #0x630
+0x1005c55a0: stp	x4, x3, [x27]
+0x1005c55a4: adrp	x3, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c55a8: add	x3, x3, #0x980
+0x1005c55ac: add	x27, sp, #0x640
+0x1005c55b0: stp	x5, x3, [x27]
+0x1005c55b4: add	x0, sp, #0x5c0
+0x1005c55b8: orr	x1, xzr, #0x3
+0x1005c55bc: mov	x2, x1
+0x1005c55c0: bl	0x1005cd260 <_crosscall2+0x2acb30>   ; CALL hg-go/pkg/crypto.Proto
+0x1005c55c4: add	x20, sp, #0x410
+0x1005c55c8: adr	x27, 0x1005c55d8 <_crosscall2+0x2a4ea8>
+0x1005c55cc: stp	x29, x27, [sp, #-0x18]
+0x1005c55d0: sub	x29, sp, #0x18
+0x1005c55d4: bl	0x10007f004 <__cgo_topofstack+0x4f4>   ; CALL runtime.duffzero
+0x1005c55d8: sub	x29, sp, #0x8
+0x1005c55dc: adrp	x3, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c55e0: add	x3, x3, #0x4a0
+0x1005c55e4: adrp	x4, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c55e8: add	x4, x4, #0xcb8
+0x1005c55ec: add	x27, sp, #0x410
+0x1005c55f0: stp	x3, x4, [x27]
+0x1005c55f4: ldr	x4, [sp, #0x230]
+0x1005c55f8: str	x4, [sp, #0x2c0]
+0x1005c55fc: adrp	x4, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c5600: add	x4, x4, #0x420
+0x1005c5604: add	x5, sp, #0x2c0
+0x1005c5608: add	x27, sp, #0x420
+0x1005c560c: stp	x4, x5, [x27]
+0x1005c5610: adrp	x5, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c5614: add	x5, x5, #0x260
+0x1005c5618: adrp	x6, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c561c: add	x6, x6, #0x980
+0x1005c5620: add	x27, sp, #0x430
+0x1005c5624: stp	x5, x6, [x27]
+0x1005c5628: adrp	x6, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c562c: add	x6, x6, #0xcc0
+0x1005c5630: add	x27, sp, #0x440
+0x1005c5634: stp	x3, x6, [x27]
+0x1005c5638: adrp	x6, 0x1013bd000 <dyld_stub_binder+0x1013bd000>
+0x1005c563c: add	x6, x6, #0xf28
+0x1005c5640: add	x27, sp, #0x450
+0x1005c5644: stp	x4, x6, [x27]
+0x1005c5648: adrp	x6, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c564c: add	x6, x6, #0x980
+0x1005c5650: add	x27, sp, #0x460
+0x1005c5654: stp	x5, x6, [x27]
+0x1005c5658: adrp	x6, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c565c: add	x6, x6, #0xcc8
+0x1005c5660: add	x27, sp, #0x470
+0x1005c5664: stp	x3, x6, [x27]
+0x1005c5668: adrp	x6, 0x1013bd000 <dyld_stub_binder+0x1013bd000>
+0x1005c566c: add	x6, x6, #0xf30
+0x1005c5670: add	x27, sp, #0x480
+0x1005c5674: stp	x4, x6, [x27]
+0x1005c5678: adrp	x6, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c567c: add	x6, x6, #0x980
+0x1005c5680: add	x27, sp, #0x490
+0x1005c5684: stp	x5, x6, [x27]
+0x1005c5688: adrp	x6, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c568c: add	x6, x6, #0xce0
+0x1005c5690: add	x27, sp, #0x4a0
+0x1005c5694: stp	x3, x6, [x27]
+0x1005c5698: adrp	x6, 0x1013bb000 <dyld_stub_binder+0x1013bb000>
+0x1005c569c: add	x6, x6, #0x230
+0x1005c56a0: add	x27, sp, #0x4b0
+0x1005c56a4: stp	x4, x6, [x27]
+0x1005c56a8: adrp	x6, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c56ac: add	x6, x6, #0x980
+0x1005c56b0: add	x27, sp, #0x4c0
+0x1005c56b4: stp	x5, x6, [x27]
+0x1005c56b8: adrp	x6, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c56bc: add	x6, x6, #0xd88
+0x1005c56c0: add	x27, sp, #0x4d0
+0x1005c56c4: stp	x3, x6, [x27]
+0x1005c56c8: adrp	x6, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c56cc: add	x6, x6, #0xa40
+0x1005c56d0: add	x27, sp, #0x4e0
+0x1005c56d4: stp	x5, x6, [x27]
+0x1005c56d8: adrp	x6, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c56dc: add	x6, x6, #0x990
+0x1005c56e0: add	x27, sp, #0x4f0
+0x1005c56e4: stp	x5, x6, [x27]
+0x1005c56e8: adrp	x6, 0x1013bb000 <dyld_stub_binder+0x1013bb000>
+0x1005c56ec: add	x6, x6, #0x230
+0x1005c56f0: add	x27, sp, #0x500
+0x1005c56f4: stp	x3, x6, [x27]
+0x1005c56f8: ldr	x6, [sp, #0x228]
+0x1005c56fc: str	x6, [sp, #0x2b8]
+0x1005c5700: add	x6, sp, #0x2b8
+0x1005c5704: add	x27, sp, #0x510
+0x1005c5708: stp	x4, x6, [x27]
+0x1005c570c: adrp	x4, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5710: add	x4, x4, #0x980
+0x1005c5714: add	x27, sp, #0x520
+0x1005c5718: stp	x5, x4, [x27]
+0x1005c571c: adrp	x4, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5720: add	x4, x4, #0xd18
+0x1005c5724: add	x27, sp, #0x530
+0x1005c5728: stp	x3, x4, [x27]
+0x1005c572c: ldr	x4, [sp, #0x710]
+0x1005c5730: str	x4, [sp, #0x830]
+0x1005c5734: ldr	x4, [sp, #0x220]
+0x1005c5738: ldr	x6, [sp, #0x218]
+0x1005c573c: add	x27, sp, #0x838
+0x1005c5740: stp	x4, x6, [x27]
+0x1005c5744: adrp	x4, 0x101431000 <dyld_stub_binder+0x101431000>
+0x1005c5748: add	x4, x4, #0x800
+0x1005c574c: add	x6, sp, #0x830
+0x1005c5750: add	x27, sp, #0x540
+0x1005c5754: stp	x4, x6, [x27]
+0x1005c5758: adrp	x6, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c575c: add	x6, x6, #0xa50
+0x1005c5760: add	x27, sp, #0x550
+0x1005c5764: stp	x5, x6, [x27]
+0x1005c5768: adrp	x6, 0x1013bd000 <dyld_stub_binder+0x1013bd000>
+0x1005c576c: add	x6, x6, #0xab0
+0x1005c5770: add	x27, sp, #0x560
+0x1005c5774: stp	x3, x6, [x27]
+0x1005c5778: str	x0, [sp, #0x818]
+0x1005c577c: add	x27, sp, #0x820
+0x1005c5780: stp	x1, x2, [x27]
+0x1005c5784: add	x6, sp, #0x818
+0x1005c5788: add	x27, sp, #0x570
+0x1005c578c: stp	x4, x6, [x27]
+0x1005c5790: adrp	x4, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5794: add	x4, x4, #0xa50
+0x1005c5798: add	x27, sp, #0x580
+0x1005c579c: stp	x5, x4, [x27]
+0x1005c57a0: adrp	x4, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c57a4: add	x4, x4, #0xd80
+0x1005c57a8: add	x27, sp, #0x590
+0x1005c57ac: stp	x3, x4, [x27]
+0x1005c57b0: add	x27, sp, #0x338
+0x1005c57b4: ldp	x3, x4, [x27]
+0x1005c57b8: add	x27, sp, #0x808
+0x1005c57bc: stp	x3, x4, [x27]
+0x1005c57c0: add	x3, sp, #0x808
+0x1005c57c4: add	x27, sp, #0x5a0
+0x1005c57c8: stp	x5, x3, [x27]
+0x1005c57cc: adrp	x3, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c57d0: add	x3, x3, #0x990
+0x1005c57d4: add	x27, sp, #0x5b0
+0x1005c57d8: stp	x5, x3, [x27]
+0x1005c57dc: add	x0, sp, #0x410
+0x1005c57e0: mov	x1, #0x9                ; =9
+0x1005c57e4: mov	x2, x1
+0x1005c57e8: bl	0x1005cd260 <_crosscall2+0x2acb30>   ; CALL hg-go/pkg/crypto.Proto
+0x1005c57ec: str	x0, [sp, #0x3f0]
+0x1005c57f0: str	x1, [sp, #0x1d8]
+0x1005c57f4: str	x2, [sp, #0x1e0]
+0x1005c57f8: add	x0, sp, #0xc0
+0x1005c57fc: ldr	x1, [sp, #0x310]
+0x1005c5800: ldr	x2, [sp, #0x178]
+0x1005c5804: bl	0x10005f060 <__text+0x5dca0>   ; CALL runtime.stringtoslicebyte
+0x1005c5808: add	x3, x1, #0x10
+0x1005c580c: cmp	x2, x3
+0x1005c5810: b.hs	0x1005c5834 <_crosscall2+0x2a5104>
+0x1005c5814: str	x1, [sp, #0x230]
+0x1005c5818: mov	x1, x3
+0x1005c581c: orr	x3, xzr, #0x10
+0x1005c5820: adrp	x4, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c5824: add	x4, x4, #0x2e0
+0x1005c5828: bl	0x100078fc0 <__text+0x77c00>   ; CALL runtime.growslice
+0x1005c582c: mov	x3, x1
+0x1005c5830: ldr	x1, [sp, #0x230]
+0x1005c5834: add	x5, x3, #0x4
+0x1005c5838: add	x27, sp, #0x93
+0x1005c583c: ldp	x6, x7, [x27]
+0x1005c5840: add	x8, x1, x0
+0x1005c5844: stp	x6, x7, [x8]
+0x1005c5848: cmp	x2, x5
+0x1005c584c: b.hs	0x1005c5870 <_crosscall2+0x2a5140>
+0x1005c5850: str	x3, [sp, #0x230]
+0x1005c5854: mov	x1, x5
+0x1005c5858: orr	x3, xzr, #0x4
+0x1005c585c: adrp	x4, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c5860: add	x4, x4, #0x2e0
+0x1005c5864: bl	0x100078fc0 <__text+0x77c00>   ; CALL runtime.growslice
+0x1005c5868: ldr	x3, [sp, #0x230]
+0x1005c586c: mov	x5, x1
+0x1005c5870: mov	x4, #0x6f6e             ; =28526
+0x1005c5874: movk	x4, #0x656e, lsl #16
+0x1005c5878: str	w4, [x0, x3]
+0x1005c587c: mov	x1, x5
+0x1005c5880: bl	0x1005cd4b0 <_crosscall2+0x2acd80>   ; CALL hg-go/pkg/crypto.SM3
+0x1005c5884: str	x0, [sp, #0x300]
+0x1005c5888: str	x1, [sp, #0x158]
+0x1005c588c: str	x2, [sp, #0x160]
+0x1005c5890: adrp	x0, 0x10088d000 <dyld_stub_binder+0x10088d000>
+0x1005c5894: add	x0, x0, #0x416
+0x1005c5898: orr	x1, xzr, #0x20
+0x1005c589c: bl	0x100170330 <__cgo_topofstack+0xf1820>   ; CALL encoding/hex.DecodeString
+0x1005c58a0: str	x0, [sp, #0x3e8]
+0x1005c58a4: str	x1, [sp, #0x1c8]
+0x1005c58a8: str	x2, [sp, #0x1d0]
+0x1005c58ac: adrp	x0, 0x10087a000 <dyld_stub_binder+0x10087a000>
+0x1005c58b0: add	x0, x0, #0xbe0
+0x1005c58b4: orr	x1, xzr, #0x10
+0x1005c58b8: bl	0x100170330 <__cgo_topofstack+0xf1820>   ; CALL encoding/hex.DecodeString
+0x1005c58bc: str	x0, [sp, #0x3a8]
+0x1005c58c0: str	x1, [sp, #0x1b8]
+0x1005c58c4: str	x2, [sp, #0x1c0]
+0x1005c58c8: ldr	x0, [sp, #0xc58]
+0x1005c58cc: mov	x1, #0xa                ; =10
+0x1005c58d0: bl	0x1000c4990 <__cgo_topofstack+0x45e80>   ; CALL strconv.FormatInt
+0x1005c58d4: str	x0, [sp, #0x2d0]
+0x1005c58d8: str	x1, [sp, #0x118]
+0x1005c58dc: ldr	x0, [sp, #0x330]
+0x1005c58e0: mov	x1, #0xa                ; =10
+0x1005c58e4: bl	0x1000c4990 <__cgo_topofstack+0x45e80>   ; CALL strconv.FormatInt
+0x1005c58e8: ldr	x2, [sp, #0x150]
+0x1005c58ec: cmp	x2, #0x6
+0x1005c58f0: b.lo	0x1005c632c <_crosscall2+0x2a5bfc>
+0x1005c58f4: add	x20, sp, #0x848
+0x1005c58f8: adr	x27, 0x1005c5908 <_crosscall2+0x2a51d8>
+0x1005c58fc: stp	x29, x27, [sp, #-0x18]
+0x1005c5900: sub	x29, sp, #0x18
+0x1005c5904: bl	0x10007ef74 <__cgo_topofstack+0x464>   ; CALL runtime.duffzero
+0x1005c5908: sub	x29, sp, #0x8
+0x1005c590c: adrp	x3, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c5910: add	x3, x3, #0x4a0
+0x1005c5914: adrp	x4, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5918: add	x4, x4, #0xcb8
+0x1005c591c: add	x27, sp, #0x848
+0x1005c5920: stp	x3, x4, [x27]
+0x1005c5924: ldr	x4, [sp, #0x3e8]
+0x1005c5928: str	x4, [sp, #0x7f0]
+0x1005c592c: ldr	x4, [sp, #0x1c8]
+0x1005c5930: ldr	x5, [sp, #0x1d0]
+0x1005c5934: add	x27, sp, #0x7f8
+0x1005c5938: stp	x4, x5, [x27]
+0x1005c593c: adrp	x4, 0x101431000 <dyld_stub_binder+0x101431000>
+0x1005c5940: add	x4, x4, #0x800
+0x1005c5944: add	x5, sp, #0x7f0
+0x1005c5948: add	x27, sp, #0x858
+0x1005c594c: stp	x4, x5, [x27]
+0x1005c5950: adrp	x5, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c5954: add	x5, x5, #0x260
+0x1005c5958: adrp	x6, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c595c: add	x6, x6, #0xa60
+0x1005c5960: add	x27, sp, #0x868
+0x1005c5964: stp	x5, x6, [x27]
+0x1005c5968: adrp	x6, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c596c: add	x6, x6, #0xcc0
+0x1005c5970: add	x27, sp, #0x878
+0x1005c5974: stp	x3, x6, [x27]
+0x1005c5978: adrp	x6, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c597c: add	x6, x6, #0x420
+0x1005c5980: adrp	x7, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5984: add	x7, x7, #0xcc8
+0x1005c5988: add	x27, sp, #0x888
+0x1005c598c: stp	x6, x7, [x27]
+0x1005c5990: adrp	x7, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5994: add	x7, x7, #0x980
+0x1005c5998: add	x27, sp, #0x898
+0x1005c599c: stp	x5, x7, [x27]
+0x1005c59a0: adrp	x7, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c59a4: add	x7, x7, #0xcc8
+0x1005c59a8: add	x27, sp, #0x8a8
+0x1005c59ac: stp	x3, x7, [x27]
+0x1005c59b0: ldr	w7, [sp, #0x110]
+0x1005c59b4: str	x7, [sp, #0x2b0]
+0x1005c59b8: add	x7, sp, #0x2b0
+0x1005c59bc: add	x27, sp, #0x8b8
+0x1005c59c0: stp	x6, x7, [x27]
+0x1005c59c4: adrp	x7, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c59c8: add	x7, x7, #0x980
+0x1005c59cc: add	x27, sp, #0x8c8
+0x1005c59d0: stp	x5, x7, [x27]
+0x1005c59d4: adrp	x7, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c59d8: add	x7, x7, #0xcf8
+0x1005c59dc: add	x27, sp, #0x8d8
+0x1005c59e0: stp	x3, x7, [x27]
+0x1005c59e4: ldr	x7, [sp, #0x2d0]
+0x1005c59e8: ldr	x8, [sp, #0x118]
+0x1005c59ec: add	x27, sp, #0x7e0
+0x1005c59f0: stp	x7, x8, [x27]
+0x1005c59f4: add	x7, sp, #0x7e0
+0x1005c59f8: add	x27, sp, #0x8e8
+0x1005c59fc: stp	x5, x7, [x27]
+0x1005c5a00: adrp	x7, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5a04: add	x7, x7, #0x990
+0x1005c5a08: add	x27, sp, #0x8f8
+0x1005c5a0c: stp	x5, x7, [x27]
+0x1005c5a10: adrp	x7, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5a14: add	x7, x7, #0xce0
+0x1005c5a18: add	x27, sp, #0x908
+0x1005c5a1c: stp	x3, x7, [x27]
+0x1005c5a20: ldr	x7, [sp, #0x718]
+0x1005c5a24: ldr	x8, [sp, #0x238]
+0x1005c5a28: add	x27, sp, #0x7d0
+0x1005c5a2c: stp	x7, x8, [x27]
+0x1005c5a30: add	x7, sp, #0x7d0
+0x1005c5a34: add	x27, sp, #0x918
+0x1005c5a38: stp	x5, x7, [x27]
+0x1005c5a3c: adrp	x7, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5a40: add	x7, x7, #0x990
+0x1005c5a44: add	x27, sp, #0x928
+0x1005c5a48: stp	x5, x7, [x27]
+0x1005c5a4c: adrp	x7, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5a50: add	x7, x7, #0xd88
+0x1005c5a54: add	x27, sp, #0x938
+0x1005c5a58: stp	x3, x7, [x27]
+0x1005c5a5c: add	x27, sp, #0x7c0
+0x1005c5a60: stp	x0, x1, [x27]
+0x1005c5a64: add	x7, sp, #0x7c0
+0x1005c5a68: add	x27, sp, #0x948
+0x1005c5a6c: stp	x5, x7, [x27]
+0x1005c5a70: adrp	x7, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5a74: add	x7, x7, #0x990
+0x1005c5a78: add	x27, sp, #0x958
+0x1005c5a7c: stp	x5, x7, [x27]
+0x1005c5a80: adrp	x7, 0x1013bb000 <dyld_stub_binder+0x1013bb000>
+0x1005c5a84: add	x7, x7, #0x230
+0x1005c5a88: add	x27, sp, #0x968
+0x1005c5a8c: stp	x3, x7, [x27]
+0x1005c5a90: add	x27, sp, #0x338
+0x1005c5a94: ldp	x7, x8, [x27]
+0x1005c5a98: add	x27, sp, #0x7b0
+0x1005c5a9c: stp	x7, x8, [x27]
+0x1005c5aa0: add	x7, sp, #0x7b0
+0x1005c5aa4: add	x27, sp, #0x978
+0x1005c5aa8: stp	x5, x7, [x27]
+0x1005c5aac: adrp	x7, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5ab0: add	x7, x7, #0x990
+0x1005c5ab4: add	x27, sp, #0x988
+0x1005c5ab8: stp	x5, x7, [x27]
+0x1005c5abc: adrp	x7, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5ac0: add	x7, x7, #0xdd0
+0x1005c5ac4: add	x27, sp, #0x998
+0x1005c5ac8: stp	x3, x7, [x27]
+0x1005c5acc: adrp	x7, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5ad0: add	x7, x7, #0xa70
+0x1005c5ad4: add	x27, sp, #0x9a8
+0x1005c5ad8: stp	x5, x7, [x27]
+0x1005c5adc: adrp	x7, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5ae0: add	x7, x7, #0x990
+0x1005c5ae4: add	x27, sp, #0x9b8
+0x1005c5ae8: stp	x5, x7, [x27]
+0x1005c5aec: adrp	x7, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5af0: add	x7, x7, #0xd48
+0x1005c5af4: add	x27, sp, #0x9c8
+0x1005c5af8: stp	x3, x7, [x27]
+0x1005c5afc: adrp	x7, 0x1013bd000 <dyld_stub_binder+0x1013bd000>
+0x1005c5b00: add	x7, x7, #0xf48
+0x1005c5b04: add	x27, sp, #0x9d8
+0x1005c5b08: stp	x6, x7, [x27]
+0x1005c5b0c: adrp	x7, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5b10: add	x7, x7, #0x980
+0x1005c5b14: add	x27, sp, #0x9e8
+0x1005c5b18: stp	x5, x7, [x27]
+0x1005c5b1c: adrp	x7, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5b20: add	x7, x7, #0xcf0
+0x1005c5b24: add	x27, sp, #0x9f8
+0x1005c5b28: stp	x3, x7, [x27]
+0x1005c5b2c: ldr	x7, [sp, #0x3a8]
+0x1005c5b30: str	x7, [sp, #0x798]
+0x1005c5b34: ldr	x7, [sp, #0x1b8]
+0x1005c5b38: ldr	x8, [sp, #0x1c0]
+0x1005c5b3c: add	x27, sp, #0x7a0
+0x1005c5b40: stp	x7, x8, [x27]
+0x1005c5b44: add	x7, sp, #0x798
+0x1005c5b48: add	x27, sp, #0xa08
+0x1005c5b4c: stp	x4, x7, [x27]
+0x1005c5b50: adrp	x7, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5b54: add	x7, x7, #0xa60
+0x1005c5b58: add	x27, sp, #0xa18
+0x1005c5b5c: stp	x5, x7, [x27]
+0x1005c5b60: adrp	x7, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5b64: add	x7, x7, #0xd18
+0x1005c5b68: add	x27, sp, #0xa28
+0x1005c5b6c: stp	x3, x7, [x27]
+0x1005c5b70: ldr	x7, [sp, #0x190]
+0x1005c5b74: str	x7, [sp, #0x2a8]
+0x1005c5b78: add	x8, sp, #0x2a8
+0x1005c5b7c: add	x27, sp, #0xa38
+0x1005c5b80: stp	x6, x8, [x27]
+0x1005c5b84: adrp	x8, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5b88: add	x8, x8, #0x980
+0x1005c5b8c: add	x27, sp, #0xa48
+0x1005c5b90: stp	x5, x8, [x27]
+0x1005c5b94: adrp	x8, 0x1013bd000 <dyld_stub_binder+0x1013bd000>
+0x1005c5b98: add	x8, x8, #0xab0
+0x1005c5b9c: add	x27, sp, #0xa58
+0x1005c5ba0: stp	x3, x8, [x27]
+0x1005c5ba4: ldr	x8, [sp, #0x308]
+0x1005c5ba8: str	x8, [sp, #0x780]
+0x1005c5bac: ldr	x8, [sp, #0x168]
+0x1005c5bb0: ldr	x9, [sp, #0x170]
+0x1005c5bb4: add	x27, sp, #0x788
+0x1005c5bb8: stp	x8, x9, [x27]
+0x1005c5bbc: add	x8, sp, #0x780
+0x1005c5bc0: add	x27, sp, #0xa68
+0x1005c5bc4: stp	x4, x8, [x27]
+0x1005c5bc8: adrp	x8, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5bcc: add	x8, x8, #0xa60
+0x1005c5bd0: add	x27, sp, #0xa78
+0x1005c5bd4: stp	x5, x8, [x27]
+0x1005c5bd8: adrp	x8, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5bdc: add	x8, x8, #0xd80
+0x1005c5be0: add	x27, sp, #0xa88
+0x1005c5be4: stp	x3, x8, [x27]
+0x1005c5be8: ldr	x8, [sp, #0x2f8]
+0x1005c5bec: str	x8, [sp, #0x768]
+0x1005c5bf0: orr	x8, xzr, #0x6
+0x1005c5bf4: add	x27, sp, #0x770
+0x1005c5bf8: stp	x8, x2, [x27]
+0x1005c5bfc: add	x8, sp, #0x768
+0x1005c5c00: add	x27, sp, #0xa98
+0x1005c5c04: stp	x4, x8, [x27]
+0x1005c5c08: adrp	x8, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5c0c: add	x8, x8, #0xa60
+0x1005c5c10: add	x27, sp, #0xaa8
+0x1005c5c14: stp	x5, x8, [x27]
+0x1005c5c18: adrp	x8, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5c1c: add	x8, x8, #0xe30
+0x1005c5c20: add	x27, sp, #0xab8
+0x1005c5c24: stp	x3, x8, [x27]
+0x1005c5c28: ldr	x8, [sp, #0x398]
+0x1005c5c2c: str	x8, [sp, #0x750]
+0x1005c5c30: ldr	x8, [sp, #0x198]
+0x1005c5c34: ldr	x9, [sp, #0x1a0]
+0x1005c5c38: add	x27, sp, #0x758
+0x1005c5c3c: stp	x8, x9, [x27]
+0x1005c5c40: add	x8, sp, #0x750
+0x1005c5c44: add	x27, sp, #0xac8
+0x1005c5c48: stp	x4, x8, [x27]
+0x1005c5c4c: adrp	x8, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5c50: add	x8, x8, #0xa50
+0x1005c5c54: add	x27, sp, #0xad8
+0x1005c5c58: stp	x5, x8, [x27]
+0x1005c5c5c: adrp	x8, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5c60: add	x8, x8, #0xf70
+0x1005c5c64: add	x27, sp, #0xae8
+0x1005c5c68: stp	x3, x8, [x27]
+0x1005c5c6c: adrp	x8, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5c70: add	x8, x8, #0xa80
+0x1005c5c74: add	x27, sp, #0xaf8
+0x1005c5c78: stp	x5, x8, [x27]
+0x1005c5c7c: adrp	x8, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5c80: add	x8, x8, #0x990
+0x1005c5c84: add	x27, sp, #0xb08
+0x1005c5c88: stp	x5, x8, [x27]
+0x1005c5c8c: adrp	x8, 0x1013bd000 <dyld_stub_binder+0x1013bd000>
+0x1005c5c90: add	x8, x8, #0xa90
+0x1005c5c94: add	x27, sp, #0xb18
+0x1005c5c98: stp	x3, x8, [x27]
+0x1005c5c9c: str	x7, [sp, #0x2a0]
+0x1005c5ca0: add	x7, sp, #0x2a0
+0x1005c5ca4: add	x27, sp, #0xb28
+0x1005c5ca8: stp	x6, x7, [x27]
+0x1005c5cac: adrp	x7, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5cb0: add	x7, x7, #0x980
+0x1005c5cb4: add	x27, sp, #0xb38
+0x1005c5cb8: stp	x5, x7, [x27]
+0x1005c5cbc: adrp	x7, 0x1013bb000 <dyld_stub_binder+0x1013bb000>
+0x1005c5cc0: add	x7, x7, #0x268
+0x1005c5cc4: add	x27, sp, #0xb48
+0x1005c5cc8: stp	x3, x7, [x27]
+0x1005c5ccc: ldr	x7, [sp, #0x300]
+0x1005c5cd0: str	x7, [sp, #0x738]
+0x1005c5cd4: ldr	x7, [sp, #0x158]
+0x1005c5cd8: ldr	x8, [sp, #0x160]
+0x1005c5cdc: add	x27, sp, #0x740
+0x1005c5ce0: stp	x7, x8, [x27]
+0x1005c5ce4: add	x7, sp, #0x738
+0x1005c5ce8: add	x27, sp, #0xb58
+0x1005c5cec: stp	x4, x7, [x27]
+0x1005c5cf0: adrp	x7, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5cf4: add	x7, x7, #0xa60
+0x1005c5cf8: add	x27, sp, #0xb68
+0x1005c5cfc: stp	x5, x7, [x27]
+0x1005c5d00: adrp	x7, 0x1013bd000 <dyld_stub_binder+0x1013bd000>
+0x1005c5d04: add	x7, x7, #0xa98
+0x1005c5d08: add	x27, sp, #0xb78
+0x1005c5d0c: stp	x3, x7, [x27]
+0x1005c5d10: adrp	x7, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5d14: add	x7, x7, #0xa90
+0x1005c5d18: add	x27, sp, #0xb88
+0x1005c5d1c: stp	x5, x7, [x27]
+0x1005c5d20: adrp	x7, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5d24: add	x7, x7, #0x990
+0x1005c5d28: add	x27, sp, #0xb98
+0x1005c5d2c: stp	x5, x7, [x27]
+0x1005c5d30: adrp	x7, 0x1013bd000 <dyld_stub_binder+0x1013bd000>
+0x1005c5d34: add	x7, x7, #0xa88
+0x1005c5d38: add	x27, sp, #0xba8
+0x1005c5d3c: stp	x3, x7, [x27]
+0x1005c5d40: adrp	x7, 0x1013bd000 <dyld_stub_binder+0x1013bd000>
+0x1005c5d44: add	x7, x7, #0xf50
+0x1005c5d48: add	x27, sp, #0xbb8
+0x1005c5d4c: stp	x6, x7, [x27]
+0x1005c5d50: adrp	x6, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5d54: add	x6, x6, #0x980
+0x1005c5d58: add	x27, sp, #0xbc8
+0x1005c5d5c: stp	x5, x6, [x27]
+0x1005c5d60: adrp	x6, 0x1013bb000 <dyld_stub_binder+0x1013bb000>
+0x1005c5d64: add	x6, x6, #0x528
+0x1005c5d68: add	x27, sp, #0xbd8
+0x1005c5d6c: stp	x3, x6, [x27]
+0x1005c5d70: ldr	x6, [sp, #0x3f0]
+0x1005c5d74: str	x6, [sp, #0x720]
+0x1005c5d78: ldr	x6, [sp, #0x1d8]
+0x1005c5d7c: ldr	x7, [sp, #0x1e0]
+0x1005c5d80: add	x27, sp, #0x728
+0x1005c5d84: stp	x6, x7, [x27]
+0x1005c5d88: add	x6, sp, #0x720
+0x1005c5d8c: add	x27, sp, #0xbe8
+0x1005c5d90: stp	x4, x6, [x27]
+0x1005c5d94: adrp	x4, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5d98: add	x4, x4, #0xa50
+0x1005c5d9c: add	x27, sp, #0xbf8
+0x1005c5da0: stp	x5, x4, [x27]
+0x1005c5da4: adrp	x4, 0x1013ba000 <dyld_stub_binder+0x1013ba000>
+0x1005c5da8: add	x4, x4, #0xd10
+0x1005c5dac: add	x27, sp, #0xc08
+0x1005c5db0: stp	x3, x4, [x27]
+0x1005c5db4: adrp	x3, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5db8: add	x3, x3, #0xaa0
+0x1005c5dbc: add	x27, sp, #0xc18
+0x1005c5dc0: stp	x5, x3, [x27]
+0x1005c5dc4: adrp	x3, 0x10157e000 <dyld_stub_binder+0x10157e000>
+0x1005c5dc8: add	x3, x3, #0x990
+0x1005c5dcc: add	x27, sp, #0xc28
+0x1005c5dd0: stp	x5, x3, [x27]
+0x1005c5dd4: add	x0, sp, #0x848
+0x1005c5dd8: mov	x1, #0x15               ; =21
+0x1005c5ddc: mov	x2, x1
+0x1005c5de0: bl	0x1005cd260 <_crosscall2+0x2acb30>   ; CALL hg-go/pkg/crypto.Proto
+0x1005c5de4: str	x0, [sp, #0x3a0]
+0x1005c5de8: str	x1, [sp, #0x1a8]
+0x1005c5dec: str	x2, [sp, #0x1b0]
+0x1005c5df0: bl	0x100137980 <__cgo_topofstack+0xb8e70>   ; CALL math/rand.Uint32
+0x1005c5df4: str	w0, [sp, #0x10c]
+0x1005c5df8: adrp	x27, 0x101e55000 <dyld_stub_binder+0x101e55000>
+0x1005c5dfc: add	x27, x27, #0xaf0
+0x1005c5e00: ldp	x0, x1, [x27]
+0x1005c5e04: bl	0x100170330 <__cgo_topofstack+0xf1820>   ; CALL encoding/hex.DecodeString
+0x1005c5e08: ldr	w3, [sp, #0x10c]
+0x1005c5e0c: bl	0x1005c3720 <_crosscall2+0x2a2ff0>   ; CALL hg-go/pkg/crypto.keyHash
+0x1005c5e10: str	x3, [sp, #0x2e8]
+0x1005c5e14: str	x4, [sp, #0x130]
+0x1005c5e18: mov	x3, x0
+0x1005c5e1c: mov	x4, x1
+0x1005c5e20: mov	x5, x2
+0x1005c5e24: ldr	x0, [sp, #0x3a0]
+0x1005c5e28: ldr	x1, [sp, #0x1a8]
+0x1005c5e2c: ldr	x2, [sp, #0x1b0]
+0x1005c5e30: bl	0x1005c3450 <_crosscall2+0x2a2d20>   ; CALL hg-go/pkg/crypto.xmxor
+0x1005c5e34: ldr	x3, [sp, #0x1b8]
+0x1005c5e38: add	x4, x3, x1
+0x1005c5e3c: ldr	x2, [sp, #0x1c0]
+0x1005c5e40: cmp	x2, x4
+0x1005c5e44: b.lo	0x1005c5e50 <_crosscall2+0x2a5720>
+0x1005c5e48: ldr	x2, [sp, #0x3a8]
+0x1005c5e4c: b	0x1005c5e84 <_crosscall2+0x2a5754>
+0x1005c5e50: str	x1, [sp, #0x128]
+0x1005c5e54: str	x0, [sp, #0x2e0]
+0x1005c5e58: ldr	x0, [sp, #0x3a8]
+0x1005c5e5c: mov	x3, x1
+0x1005c5e60: mov	x1, x4
+0x1005c5e64: adrp	x4, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c5e68: add	x4, x4, #0x2e0
+0x1005c5e6c: bl	0x100078fc0 <__text+0x77c00>   ; CALL runtime.growslice
+0x1005c5e70: ldr	x3, [sp, #0x1b8]
+0x1005c5e74: mov	x4, x1
+0x1005c5e78: mov	x2, x0
+0x1005c5e7c: ldr	x0, [sp, #0x2e0]
+0x1005c5e80: ldr	x1, [sp, #0x128]
+0x1005c5e84: str	x4, [sp, #0x120]
+0x1005c5e88: str	x2, [sp, #0x2d8]
+0x1005c5e8c: add	x3, x3, x2
+0x1005c5e90: mov	x2, x1
+0x1005c5e94: mov	x1, x0
+0x1005c5e98: mov	x0, x3
+0x1005c5e9c: bl	0x10007f440 <__cgo_topofstack+0x930>   ; CALL runtime.memmove
+0x1005c5ea0: ldr	x1, [sp, #0x120]
+0x1005c5ea4: sub	x3, x1, #0x1
+0x1005c5ea8: ldr	x4, [sp, #0x2d8]
+0x1005c5eac: mov	x0, xzr
+0x1005c5eb0: b	0x1005c5ec8 <_crosscall2+0x2a5798>
+0x1005c5eb4: ldrb	w5, [x4, x3]
+0x1005c5eb8: strb	w5, [x4, x0]
+0x1005c5ebc: strb	w2, [x4, x3]
+0x1005c5ec0: add	x0, x0, #0x1
+0x1005c5ec4: sub	x3, x3, #0x1
+0x1005c5ec8: cmp	x3, x0
+0x1005c5ecc: b.le	0x1005c5ee8 <_crosscall2+0x2a57b8>
+0x1005c5ed0: cmp	x0, x1
+0x1005c5ed4: b.hs	0x1005c6328 <_crosscall2+0x2a5bf8>
+0x1005c5ed8: ldrb	w2, [x4, x0]
+0x1005c5edc: cmp	x3, x1
+0x1005c5ee0: b.lo	0x1005c5eb4 <_crosscall2+0x2a5784>
+0x1005c5ee4: b	0x1005c6320 <_crosscall2+0x2a5bf0>
+0x1005c5ee8: ldr	x2, [sp, #0x130]
+0x1005c5eec: ldr	x3, [sp, #0x2e8]
+0x1005c5ef0: mov	x0, xzr
+0x1005c5ef4: b	0x1005c5f08 <_crosscall2+0x2a57d8>
+0x1005c5ef8: ldrb	w5, [x3, x5]
+0x1005c5efc: eor	x5, x6, x5
+0x1005c5f00: strb	w5, [x4, x0]
+0x1005c5f04: add	x0, x0, #0x1
+0x1005c5f08: cmp	x0, x1
+0x1005c5f0c: b.ge	0x1005c5f28 <_crosscall2+0x2a57f8>
+0x1005c5f10: mvn	x5, x0
+0x1005c5f14: and	x5, x5, #0x3
+0x1005c5f18: ldrb	w6, [x4, x0]
+0x1005c5f1c: cmp	x2, x5
+0x1005c5f20: b.hi	0x1005c5ef8 <_crosscall2+0x2a57c8>
+0x1005c5f24: b	0x1005c6314 <_crosscall2+0x2a5be4>
+0x1005c5f28: ldr	x2, [sp, #0x148]
+0x1005c5f2c: cmp	x2, #0x0
+0x1005c5f30: b.ls	0x1005c6308 <_crosscall2+0x2a5bd8>
+0x1005c5f34: ldr	x2, [sp, #0x168]
+0x1005c5f38: cmp	x2, #0x0
+0x1005c5f3c: b.ls	0x1005c62fc <_crosscall2+0x2a5bcc>
+0x1005c5f40: ldr	x0, [sp, #0x2f8]
+0x1005c5f44: ldrb	w0, [x0]
+0x1005c5f48: ubfiz	x0, x0, #14, #6
+0x1005c5f4c: str	w0, [sp, #0x114]
+0x1005c5f50: ldr	x0, [sp, #0x308]
+0x1005c5f54: ldrb	w0, [x0]
+0x1005c5f58: strb	w0, [sp, #0xa3]
+0x1005c5f5c: bl	0x100137980 <__cgo_topofstack+0xb8e70>   ; CALL math/rand.Uint32
+0x1005c5f60: ldrb	w1, [sp, #0xa3]
+0x1005c5f64: and	x1, x1, #0x3f
+0x1005c5f68: ldr	w2, [sp, #0x114]
+0x1005c5f6c: orr	x1, x2, x1, lsl #8
+0x1005c5f70: ldr	x3, [sp, #0x120]
+0x1005c5f74: add	x2, x3, #0xb
+0x1005c5f78: mov	x4, #0x1                ; =1
+0x1005c5f7c: movk	x4, #0x1800, lsl #16
+0x1005c5f80: orr	x1, x1, x4
+0x1005c5f84: str	w1, [sp, #0x104]
+0x1005c5f88: cmp	x2, #0x20
+0x1005c5f8c: b.hi	0x1005c5fa8 <_crosscall2+0x2a5878>
+0x1005c5f90: add	x27, sp, #0x280
+0x1005c5f94: stp	xzr, xzr, [x27]
+0x1005c5f98: add	x27, sp, #0x290
+0x1005c5f9c: stp	xzr, xzr, [x27]
+0x1005c5fa0: add	x4, sp, #0x280
+0x1005c5fa4: b	0x1005c5fd4 <_crosscall2+0x2a58a4>
+0x1005c5fa8: str	w0, [sp, #0x108]
+0x1005c5fac: str	x2, [sp, #0x210]
+0x1005c5fb0: adrp	x0, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c5fb4: add	x0, x0, #0x2e0
+0x1005c5fb8: mov	x1, xzr
+0x1005c5fbc: bl	0x100078ef0 <__text+0x77b30>   ; CALL runtime.makeslice
+0x1005c5fc0: ldr	w1, [sp, #0x104]
+0x1005c5fc4: ldr	x2, [sp, #0x210]
+0x1005c5fc8: ldr	x3, [sp, #0x120]
+0x1005c5fcc: mov	x4, x0
+0x1005c5fd0: ldr	w0, [sp, #0x108]
+0x1005c5fd4: cmn	x3, #0xb
+0x1005c5fd8: b.ne	0x1005c5ff4 <_crosscall2+0x2a58c4>
+0x1005c5fdc: add	x27, sp, #0x240
+0x1005c5fe0: stp	xzr, xzr, [x27]
+0x1005c5fe4: add	x27, sp, #0x250
+0x1005c5fe8: stp	xzr, xzr, [x27]
+0x1005c5fec: orr	x2, xzr, #0x20
+0x1005c5ff0: add	x4, sp, #0x240
+0x1005c5ff4: mov	x5, #0x35               ; =53
+0x1005c5ff8: strb	w5, [x4]
+0x1005c5ffc: nop
+0x1005c6000: str	w0, [sp, #0xbc]
+0x1005c6004: cmp	x2, #0x5
+0x1005c6008: b.hs	0x1005c6030 <_crosscall2+0x2a5900>
+0x1005c600c: mov	x0, x4
+0x1005c6010: mov	x1, #0x5                ; =5
+0x1005c6014: orr	x3, xzr, #0x4
+0x1005c6018: adrp	x4, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c601c: add	x4, x4, #0x2e0
+0x1005c6020: bl	0x100078fc0 <__text+0x77c00>   ; CALL runtime.growslice
+0x1005c6024: ldr	w1, [sp, #0x104]
+0x1005c6028: ldr	x3, [sp, #0x120]
+0x1005c602c: mov	x4, x0
+0x1005c6030: ldr	w5, [sp, #0xbc]
+0x1005c6034: stur	w5, [x4, #0x1]
+0x1005c6038: nop
+0x1005c603c: str	w1, [sp, #0xb8]
+0x1005c6040: cmp	x2, #0x9
+0x1005c6044: b.hs	0x1005c6068 <_crosscall2+0x2a5938>
+0x1005c6048: mov	x0, x4
+0x1005c604c: mov	x1, #0x9                ; =9
+0x1005c6050: orr	x3, xzr, #0x4
+0x1005c6054: adrp	x4, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c6058: add	x4, x4, #0x2e0
+0x1005c605c: bl	0x100078fc0 <__text+0x77c00>   ; CALL runtime.growslice
+0x1005c6060: ldr	x3, [sp, #0x120]
+0x1005c6064: mov	x4, x0
+0x1005c6068: ldr	w5, [sp, #0xb8]
+0x1005c606c: stur	w5, [x4, #0x5]
+0x1005c6070: add	x1, x3, #0x9
+0x1005c6074: cmp	x2, x1
+0x1005c6078: b.hs	0x1005c6094 <_crosscall2+0x2a5964>
+0x1005c607c: mov	x0, x4
+0x1005c6080: adrp	x4, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c6084: add	x4, x4, #0x2e0
+0x1005c6088: bl	0x100078fc0 <__text+0x77c00>   ; CALL runtime.growslice
+0x1005c608c: ldr	x3, [sp, #0x120]
+0x1005c6090: mov	x4, x0
+0x1005c6094: str	x2, [sp, #0x188]
+0x1005c6098: str	x1, [sp, #0x180]
+0x1005c609c: str	x4, [sp, #0x318]
+0x1005c60a0: add	x0, x4, #0x9
+0x1005c60a4: ldr	x1, [sp, #0x2d8]
+0x1005c60a8: mov	x2, x3
+0x1005c60ac: bl	0x10007f440 <__cgo_topofstack+0x930>   ; CALL runtime.memmove
+0x1005c60b0: ldr	x3, [sp, #0x180]
+0x1005c60b4: add	x1, x3, #0x2
+0x1005c60b8: ldr	x2, [sp, #0x188]
+0x1005c60bc: cmp	x2, x1
+0x1005c60c0: b.lo	0x1005c60cc <_crosscall2+0x2a599c>
+0x1005c60c4: ldr	x0, [sp, #0x318]
+0x1005c60c8: b	0x1005c60e0 <_crosscall2+0x2a59b0>
+0x1005c60cc: ldr	x0, [sp, #0x318]
+0x1005c60d0: orr	x3, xzr, #0x2
+0x1005c60d4: adrp	x4, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c60d8: add	x4, x4, #0x2e0
+0x1005c60dc: bl	0x100078fc0 <__text+0x77c00>   ; CALL runtime.growslice
+0x1005c60e0: str	x0, [sp, #0x318]
+0x1005c60e4: str	x1, [sp, #0x180]
+0x1005c60e8: str	x2, [sp, #0x188]
+0x1005c60ec: sub	x2, x1, #0x2
+0x1005c60f0: ldr	w3, [sp, #0x10c]
+0x1005c60f4: ubfx	x3, x3, #16, #16
+0x1005c60f8: strh	w3, [x0, x2]
+0x1005c60fc: adrp	x27, 0x101e55000 <dyld_stub_binder+0x101e55000>
+0x1005c6100: add	x27, x27, #0xb00
+0x1005c6104: ldp	x0, x1, [x27]
+0x1005c6108: bl	0x100170330 <__cgo_topofstack+0xf1820>   ; CALL encoding/hex.DecodeString
+0x1005c610c: str	x0, [sp, #0x400]
+0x1005c6110: str	x1, [sp, #0x1f0]
+0x1005c6114: str	x2, [sp, #0x1f8]
+0x1005c6118: adrp	x27, 0x101e55000 <dyld_stub_binder+0x101e55000>
+0x1005c611c: add	x27, x27, #0xb10
+0x1005c6120: ldp	x0, x1, [x27]
+0x1005c6124: bl	0x100170330 <__cgo_topofstack+0xf1820>   ; CALL encoding/hex.DecodeString
+0x1005c6128: str	x0, [sp, #0x408]
+0x1005c612c: str	x1, [sp, #0x200]
+0x1005c6130: str	x2, [sp, #0x208]
+0x1005c6134: ldr	x0, [sp, #0x400]
+0x1005c6138: ldr	x1, [sp, #0x1f0]
+0x1005c613c: ldr	x2, [sp, #0x1f8]
+0x1005c6140: ldr	w3, [sp, #0xce0]
+0x1005c6144: bl	0x1005c3920 <_crosscall2+0x2a31f0>   ; CALL hg-go/pkg/crypto.newAesV3
+0x1005c6148: ldr	x1, [sp, #0x318]
+0x1005c614c: ldr	x2, [sp, #0x180]
+0x1005c6150: ldr	x3, [sp, #0x188]
+0x1005c6154: ldr	x4, [sp, #0x408]
+0x1005c6158: ldr	x5, [sp, #0x200]
+0x1005c615c: ldr	x6, [sp, #0x208]
+0x1005c6160: bl	0x1005c4310 <_crosscall2+0x2a3be0>   ; CALL hg-go/pkg/crypto.(*aesV3).encrypt
+0x1005c6164: str	x0, [sp, #0x3f8]
+0x1005c6168: str	x1, [sp, #0x1e8]
+0x1005c616c: add	x27, sp, #0x320
+0x1005c6170: ldp	x0, x1, [x27]
+0x1005c6174: bl	0x100170330 <__cgo_topofstack+0xf1820>   ; CALL encoding/hex.DecodeString
+0x1005c6178: add	x27, sp, #0xa4
+0x1005c617c: stp	xzr, xzr, [x27]
+0x1005c6180: str	xzr, [sp, #0xb0]
+0x1005c6184: ldr	w3, [sp, #0xce0]
+0x1005c6188: mov	x4, xzr
+0x1005c618c: b	0x1005c61ac <_crosscall2+0x2a5a7c>
+0x1005c6190: sub	x5, x4, #0x14
+0x1005c6194: and	x5, x4, x5, asr #63
+0x1005c6198: ldr	w6, [x0, x6]
+0x1005c619c: eor	x6, x6, x3
+0x1005c61a0: add	x7, sp, #0xa4
+0x1005c61a4: str	w6, [x7, x5]
+0x1005c61a8: add	x4, x4, #0x4
+0x1005c61ac: cmp	x4, #0x14
+0x1005c61b0: b.ge	0x1005c61d4 <_crosscall2+0x2a5aa4>
+0x1005c61b4: cmp	x1, x4
+0x1005c61b8: b.lo	0x1005c62f4 <_crosscall2+0x2a5bc4>
+0x1005c61bc: sub	x5, x1, x4
+0x1005c61c0: sub	x6, x4, x2
+0x1005c61c4: and	x6, x4, x6, asr #63
+0x1005c61c8: cmp	x5, #0x3
+0x1005c61cc: b.hi	0x1005c6190 <_crosscall2+0x2a5a60>
+0x1005c61d0: b	0x1005c62e8 <_crosscall2+0x2a5bb8>
+0x1005c61d4: ldr	x3, [sp, #0x1e8]
+0x1005c61d8: add	x2, x3, #0x18
+0x1005c61dc: str	x2, [sp, #0x238]
+0x1005c61e0: cmp	x2, #0x20
+0x1005c61e4: b.hi	0x1005c6200 <_crosscall2+0x2a5ad0>
+0x1005c61e8: add	x27, sp, #0x260
+0x1005c61ec: stp	xzr, xzr, [x27]
+0x1005c61f0: add	x27, sp, #0x270
+0x1005c61f4: stp	xzr, xzr, [x27]
+0x1005c61f8: add	x0, sp, #0x260
+0x1005c61fc: b	0x1005c6218 <_crosscall2+0x2a5ae8>
+0x1005c6200: adrp	x0, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c6204: add	x0, x0, #0x2e0
+0x1005c6208: mov	x1, xzr
+0x1005c620c: bl	0x100078ef0 <__text+0x77b30>   ; CALL runtime.makeslice
+0x1005c6210: ldr	x2, [sp, #0x238]
+0x1005c6214: ldr	x3, [sp, #0x1e8]
+0x1005c6218: cmp	x2, #0x14
+0x1005c621c: b.lo	0x1005c6228 <_crosscall2+0x2a5af8>
+0x1005c6220: mov	x1, x2
+0x1005c6224: b	0x1005c6244 <_crosscall2+0x2a5b14>
+0x1005c6228: mov	x1, #0x14               ; =20
+0x1005c622c: mov	x3, x1
+0x1005c6230: adrp	x4, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c6234: add	x4, x4, #0x2e0
+0x1005c6238: bl	0x100078fc0 <__text+0x77c00>   ; CALL runtime.growslice
+0x1005c623c: ldr	x1, [sp, #0x238]
+0x1005c6240: ldr	x3, [sp, #0x1e8]
+0x1005c6244: add	x27, sp, #0xa4
+0x1005c6248: ldp	x5, x6, [x27]
+0x1005c624c: ldr	x7, [sp, #0xb0]
+0x1005c6250: stp	x5, x6, [x0]
+0x1005c6254: stur	x7, [x0, #0xc]
+0x1005c6258: cmp	x2, #0x18
+0x1005c625c: b.hs	0x1005c627c <_crosscall2+0x2a5b4c>
+0x1005c6260: orr	x1, xzr, #0x18
+0x1005c6264: orr	x3, xzr, #0x4
+0x1005c6268: adrp	x4, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c626c: add	x4, x4, #0x2e0
+0x1005c6270: bl	0x100078fc0 <__text+0x77c00>   ; CALL runtime.growslice
+0x1005c6274: ldr	x1, [sp, #0x238]
+0x1005c6278: ldr	x3, [sp, #0x1e8]
+0x1005c627c: ldr	w5, [sp, #0x10c]
+0x1005c6280: strh	w5, [x0, #0x14]
+0x1005c6284: strb	wzr, [x0, #0x16]
+0x1005c6288: orr	x5, xzr, #0x1
+0x1005c628c: strb	w5, [x0, #0x17]
+0x1005c6290: cmp	x2, x1
+0x1005c6294: b.hs	0x1005c62a8 <_crosscall2+0x2a5b78>
+0x1005c6298: adrp	x4, 0x101445000 <dyld_stub_binder+0x101445000>
+0x1005c629c: add	x4, x4, #0x2e0
+0x1005c62a0: bl	0x100078fc0 <__text+0x77c00>   ; CALL runtime.growslice
+0x1005c62a4: ldr	x3, [sp, #0x1e8]
+0x1005c62a8: str	x2, [sp, #0x140]
+0x1005c62ac: str	x1, [sp, #0x138]
+0x1005c62b0: str	x0, [sp, #0x2f0]
+0x1005c62b4: add	x0, x0, #0x18
+0x1005c62b8: ldr	x1, [sp, #0x3f8]
+0x1005c62bc: mov	x2, x3
+0x1005c62c0: bl	0x10007f440 <__cgo_topofstack+0x930>   ; CALL runtime.memmove
+0x1005c62c4: adrp	x27, 0x101e7f000 <dyld_stub_binder+0x101e7f000>
+0x1005c62c8: ldr	x0, [x27, #0x6a0]
+0x1005c62cc: ldr	x1, [sp, #0x2f0]
+0x1005c62d0: ldr	x2, [sp, #0x138]
+0x1005c62d4: ldr	x3, [sp, #0x140]
+0x1005c62d8: bl	0x10016eb00 <__cgo_topofstack+0xefff0>   ; CALL encoding/base64.(*Encoding).EncodeToString
+0x1005c62dc: ldp	x29, x30, [sp, #-0x8]
+0x1005c62e0: add	sp, sp, #0xc40
+0x1005c62e4: ret
+0x1005c62e8: orr	x0, xzr, #0x3
+0x1005c62ec: mov	x1, x5
+0x1005c62f0: bl	0x10007ee80 <__cgo_topofstack+0x370>   ; CALL runtime.panicIndex
+0x1005c62f4: mov	x0, x4
+0x1005c62f8: bl	0x10007eee0 <__cgo_topofstack+0x3d0>   ; CALL runtime.panicSliceB
+0x1005c62fc: mov	x0, xzr
+0x1005c6300: mov	x1, x0
+0x1005c6304: bl	0x10007ee80 <__cgo_topofstack+0x370>   ; CALL runtime.panicIndex
+0x1005c6308: mov	x0, xzr
+0x1005c630c: mov	x1, x0
+0x1005c6310: bl	0x10007ee80 <__cgo_topofstack+0x370>   ; CALL runtime.panicIndex
+0x1005c6314: mov	x0, x5
+0x1005c6318: mov	x1, x2
+0x1005c631c: bl	0x10007ee80 <__cgo_topofstack+0x370>   ; CALL runtime.panicIndex
+0x1005c6320: mov	x0, x3
+0x1005c6324: bl	0x10007ee80 <__cgo_topofstack+0x370>   ; CALL runtime.panicIndex
+0x1005c6328: bl	0x10007ee80 <__cgo_topofstack+0x370>   ; CALL runtime.panicIndex
+0x1005c632c: orr	x1, xzr, #0x6
+0x1005c6330: bl	0x10007eec0 <__cgo_topofstack+0x3b0>   ; CALL runtime.panicSliceAcap
+0x1005c6334: nop
+0x1005c6338: stp	x0, x1, [sp, #0x80]
+0x1005c633c: stp	x2, x3, [sp, #0x90]
+0x1005c6340: str	w4, [sp, #0xa0]
+0x1005c6344: stp	x5, x6, [sp, #0xa8]
+0x1005c6348: mov	x3, x30
+0x1005c634c: bl	0x10007c7d0 <__text+0x7b410>   ; CALL runtime.morestack_noctxt
+0x1005c6350: ldp	x0, x1, [sp, #0x80]
+0x1005c6354: ldp	x2, x3, [sp, #0x90]
+0x1005c6358: ldr	w4, [sp, #0xa0]
+0x1005c635c: ldp	x5, x6, [sp, #0xa8]
+0x1005c6360: b	0x1005c5180 <_crosscall2+0x2a4a50>

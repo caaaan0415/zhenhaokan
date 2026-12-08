@@ -1,0 +1,802 @@
+import AVFoundation
+import Foundation
+import SwiftUI
+
+#if os(iOS)
+import UIKit
+#endif
+
+enum PlayerState {
+    case loading
+    case playing
+    case paused
+    case buffering
+    case ended
+    case failed
+}
+
+enum VideoAspect {
+    case fit
+    case fill
+
+    var gravity: AVLayerVideoGravity {
+        self == .fit ? .resizeAspect : .resizeAspectFill
+    }
+}
+
+@MainActor
+@Observable
+final class PlayerModel {
+    let app: AppModel
+    var drama: Drama
+    var detail: DramaDetail?
+    var episodes: [Episode] = []
+    var episodeNumber: Int
+    var startPosition: Double
+    var localOnly: Bool
+
+    var plan: PlaybackPlan?
+    var state: PlayerState = .loading
+    var error: String?
+    var position: Double = 0
+    var duration: Double = 0
+    var rate: Double = 1
+    var quality: Int
+    var qualities: [Int] = []
+    var autoNext: Bool
+    var danmakuOn: Bool
+    var danmakuItems: [DanmakuItem] = []
+    var controlsVisible = true
+    var showEpisodes = false
+    var showSources = false
+    var showPicture = false
+    var aspect: VideoAspect = .fit
+    var brightness: Double = 0.5
+    var isPiPActive = false
+    var isFullscreen = false
+    var loadingMessage = ""
+
+    let player = AVPlayer()
+
+    private var generation = 0
+    private var loadTask: Task<Void, Never>?
+    private var timeObserver: Any?
+    private var endObserver: NSObjectProtocol?
+    private var failObserver: NSObjectProtocol?
+    private var statusObservation: NSKeyValueObservation?
+    private var itemStatusObservation: NSKeyValueObservation?
+    private var loadWatchdog: Task<Void, Never>?
+    private var danmakuPages: [Int: DanmakuPage] = [:]
+    private var danmakuTask: Task<Void, Never>?
+    private var danmakuLastLoad = Date.distantPast
+    private var lastPersist = Date.distantPast
+    private var lastCloudReport = Date.distantPast
+    private var originalBrightness: CGFloat = 0.5
+    private var closed = false
+    private var fallbackAttempts = 0
+    private var preloadTask: Task<Void, Never>?
+    private var preloaded: (episode: Int, quality: Int, plan: PlaybackPlan)?
+    private var interruptionObserver: NSObjectProtocol?
+    private var routeObserver: NSObjectProtocol?
+    private var wasPlayingBeforeInterruption = false
+    private var resumeOnForeground = false
+
+    init(session: PlayerSession, app: AppModel) {
+        self.app = app
+        self.drama = session.drama
+        self.episodeNumber = session.episodeNumber
+        self.startPosition = session.startPosition
+        self.localOnly = session.localOnly
+        self.quality = app.settings.quality
+        self.autoNext = app.settings.autoNext
+        self.danmakuOn = app.settings.danmaku
+    }
+
+    var currentEpisode: Episode? {
+        episodes.first { $0.number == episodeNumber }
+    }
+
+    var title: String { drama.title }
+    var episodeLabel: String { "第\(episodeNumber)集" }
+
+    var canGoNext: Bool { episodeNumber < episodes.count }
+    var canGoPrevious: Bool { episodeNumber > 1 }
+
+    var qualityLabel: String {
+        switch quality {
+        case 0: return "自动"
+        case 1080: return "1080P"
+        case 720: return "720P"
+        case 480: return "480P"
+        default: return quality >= 1080 ? "1080P" : "\(quality)P"
+        }
+    }
+
+    var danmakuSupported: Bool {
+        guard let plan else { return false }
+        return danmakuOn && !plan.local && !plan.session.isEmpty && !plan.danmakuId.isEmpty
+    }
+
+    func start() async {
+        PlayerDiagnostics.log("start drama=\(drama.id) episode=\(episodeNumber) position=\(startPosition)")
+        configureAudio()
+        saveOriginalBrightness()
+        configureObservers()
+        await loadEpisode(episodeNumber, position: startPosition)
+    }
+
+    private func configureAudio() {
+        #if os(iOS)
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .moviePlayback)
+            try session.setActive(true)
+            PlayerDiagnostics.log("audio category=\(session.category.rawValue) active")
+        } catch {
+            PlayerDiagnostics.log("audio configure failed: \(error.localizedDescription)")
+            AppLog.player.error("音频会话配置失败: \(error.localizedDescription, privacy: .public)")
+        }
+        #endif
+    }
+
+    func handleScenePhase(_ phase: ScenePhase) {
+        PlayerDiagnostics.log("scene \(String(describing: phase)) state=\(state) rate=\(player.rate)")
+        switch phase {
+        case .background:
+            resumeOnForeground = state == .playing || state == .buffering
+            configureAudio()
+            if state == .playing {
+                player.play()
+            }
+        case .active:
+            configureAudio()
+            if resumeOnForeground, state != .failed, state != .ended {
+                player.play()
+            }
+            resumeOnForeground = false
+        default:
+            break
+        }
+    }
+
+    private func handleInterruption(typeRaw: UInt, optionsRaw: UInt) {
+        #if os(iOS)
+        guard let type = AVAudioSession.InterruptionType(rawValue: typeRaw) else { return }
+        PlayerDiagnostics.log("audio interruption type=\(type.rawValue) state=\(state)")
+        switch type {
+        case .began:
+            wasPlayingBeforeInterruption = state == .playing || state == .buffering
+            player.pause()
+            if state != .failed { state = .paused }
+        case .ended:
+            let options = AVAudioSession.InterruptionOptions(rawValue: optionsRaw)
+            configureAudio()
+            if wasPlayingBeforeInterruption, options.contains(.shouldResume) {
+                player.play()
+                state = .playing
+            }
+            wasPlayingBeforeInterruption = false
+        @unknown default:
+            break
+        }
+        #endif
+    }
+
+    private func saveOriginalBrightness() {
+        #if os(iOS)
+        if let screen = UIApplication.shared.connectedScenes
+            .compactMap({ ($0 as? UIWindowScene)?.screen })
+            .first {
+            originalBrightness = screen.brightness
+            brightness = Double(screen.brightness)
+        }
+        #endif
+    }
+
+    private func configureObservers() {
+        #if os(iOS)
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] note in
+            let rawType = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) ?? 0
+            let rawOptions = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0
+            MainActor.assumeIsolated {
+                self?.handleInterruption(typeRaw: rawType, optionsRaw: rawOptions)
+            }
+        }
+        routeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { note in
+            let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) ?? 0
+            PlayerDiagnostics.log("audio route change reason=\(reason)")
+        }
+        #endif
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
+            queue: .main
+        ) { [weak self] time in
+            MainActor.assumeIsolated {
+                self?.tick(time)
+            }
+        }
+        endObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let item = note.object as? AVPlayerItem else { return }
+            MainActor.assumeIsolated {
+                guard let self, item === self.player.currentItem else { return }
+                self.handleEnded()
+            }
+        }
+        failObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.handlePlaybackFailure()
+            }
+        }
+        statusObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] player, _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.updateControlState(player.timeControlStatus)
+                }
+            }
+        }
+        player.seek(to: .zero)
+        player.volume = 1
+    }
+
+    private func updateControlState(_ status: AVPlayer.TimeControlStatus) {
+        guard !closed else { return }
+        switch status {
+        case .playing:
+            if state != .failed { state = .playing }
+        case .waitingToPlayAtSpecifiedRate:
+            if state != .failed { state = .buffering }
+        case .paused:
+            if state != .failed && state != .ended && state != .loading {
+                state = .paused
+            }
+        @unknown default:
+            break
+        }
+    }
+
+    func loadEpisode(_ number: Int, position: Double, autoplay: Bool = true, qualityOverride: Int? = nil) async {
+        generation += 1
+        let current = generation
+        loadTask?.cancel()
+        let targetQuality = qualityOverride ?? quality
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.performLoad(number, position: position, autoplay: autoplay, quality: targetQuality, generation: current)
+        }
+        loadTask = task
+        await task.value
+    }
+
+    private func performLoad(_ number: Int, position: Double, autoplay: Bool, quality requestedQuality: Int, generation current: Int) async {
+        PlayerDiagnostics.log("load episode=\(number) quality=\(requestedQuality) autoplay=\(autoplay)")
+        state = .loading
+        error = nil
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        preloadTask?.cancel()
+        let previousSession = plan?.session ?? ""
+        plan = nil
+        await app.api.cancelPlayback()
+        if !previousSession.isEmpty {
+            await app.api.release(previousSession)
+        }
+        do {
+            if detail == nil {
+                detail = try await app.api.detail(drama)
+            }
+            guard let detail else { throw CoreFailure("剧集详情不可用") }
+            episodes = detail.episodes
+            guard !episodes.isEmpty else { throw CoreFailure("这部剧还没有可播放的剧集") }
+            let target = min(max(number, 1), episodes.count)
+            guard let episode = episodes.first(where: { $0.number == target }) else {
+                throw CoreFailure("没有找到第\(target)集")
+            }
+            episodeNumber = target
+            if let cached = preloaded, cached.episode != target {
+                preloaded = nil
+                if !cached.plan.session.isEmpty {
+                    await app.api.release(cached.plan.session)
+                }
+            }
+            let resolved: PlaybackPlan
+            if localOnly {
+                guard let local = try await app.api.localPlayback(drama, episode: episode) else {
+                    throw CoreFailure("本地视频不可用，请重新下载或选择在线播放")
+                }
+                resolved = local
+            } else if let cached = preloaded,
+                      cached.episode == target,
+                      cached.quality == requestedQuality,
+                      isUsablePreload(cached.plan) {
+                preloaded = nil
+                resolved = cached.plan
+            } else {
+                resolved = try await app.api.resolve(drama, episode: episode, quality: requestedQuality)
+            }
+            guard current == generation else {
+                await app.api.release(resolved.session)
+                return
+            }
+            plan = resolved
+            fallbackAttempts = 0
+            quality = requestedQuality
+            qualities = resolved.qualities
+            resetDanmaku()
+            let url = try await playableURL(for: resolved)
+            let item = AVPlayerItem(url: url)
+            player.replaceCurrentItem(with: item)
+            attachItem(item)
+            player.rate = Float(rate)
+            if position > 1 {
+                await player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            }
+            if autoplay {
+                player.play()
+            } else {
+                state = .paused
+            }
+            state = autoplay ? .buffering : .paused
+            PlayerDiagnostics.log("load ok episode=\(target) session=\(resolved.session) url=\(resolved.url.prefix(48))")
+            startLoadWatchdog()
+            persist(force: true)
+            schedulePreload(quality: requestedQuality)
+            if danmakuOn {
+                danmakuTask?.cancel()
+                danmakuTask = Task { [weak self] in
+                    await self?.loadDanmakuWindow()
+                }
+            }
+        } catch {
+            guard current == generation else { return }
+            PlayerDiagnostics.log("load failed episode=\(number) error=\(error.localizedDescription)")
+            AppLog.player.debug("播放加载失败")
+            await handleLoadFailure(error)
+        }
+    }
+
+    private func isUsablePreload(_ plan: PlaybackPlan) -> Bool {
+        guard !plan.url.isEmpty else { return false }
+        guard plan.expiresAt > 0 else { return true }
+        return Double(plan.expiresAt) / 1000 > Date().timeIntervalSince1970 + 5
+    }
+
+    private func schedulePreload(quality: Int) {
+        preloadTask?.cancel()
+        guard !localOnly, !closed else { return }
+        let nextNumber = episodeNumber + 1
+        guard nextNumber <= episodes.count,
+              let nextEpisode = episodes.first(where: { $0.number == nextNumber }) else { return }
+        let currentDrama = drama
+        let currentEpisode = episodeNumber
+        preloadTask = Task { [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, !self.closed, self.episodeNumber == currentEpisode else { return }
+            guard let plan = try? await self.app.api.preload(currentDrama, episode: nextEpisode, quality: quality) else { return }
+            guard !Task.isCancelled, !self.closed, self.episodeNumber == currentEpisode else {
+                await self.app.api.release(plan.session)
+                return
+            }
+            if let old = self.preloaded, !old.plan.session.isEmpty {
+                await self.app.api.release(old.plan.session)
+            }
+            self.preloaded = (nextNumber, quality, plan)
+        }
+    }
+
+    private func playableURL(for plan: PlaybackPlan) async throws -> URL {
+        if plan.decryptionKey.isEmpty {
+            guard let url = plan.mediaURL else {
+                throw CoreFailure("没有取到播放地址")
+            }
+            return url
+        }
+        loadingMessage = "正在解密播放"
+        state = .loading
+        defer { loadingMessage = "" }
+        return try await FFmpegDecoder.clearMedia(for: plan)
+    }
+
+    private func attachItem(_ item: AVPlayerItem) {
+        itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+            guard item.status == .failed else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.handlePlaybackFailure()
+                }
+            }
+        }
+    }
+
+    private func startLoadWatchdog() {
+        loadWatchdog?.cancel()
+        loadWatchdog = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 25_000_000_000)
+            guard !Task.isCancelled, let self else { return }
+            guard self.state == .buffering || self.state == .loading else { return }
+            guard self.player.currentItem?.status != .readyToPlay || self.duration == 0 else { return }
+            self.error = "取流超时，请重试或切换片源"
+            self.state = .failed
+            self.controlsVisible = true
+        }
+    }
+
+    private func handleLoadFailure(_ error: Error) async {
+        if let plan, plan.hasAlternative {
+            do {
+                let next = try await app.api.fallback(plan)
+                guard next.mediaURL != nil else {
+                    throw CoreFailure("备用线路不可用")
+                }
+                self.plan = next
+                let clearURL = try await playableURL(for: next)
+                let item = AVPlayerItem(url: clearURL)
+                player.replaceCurrentItem(with: item)
+                attachItem(item)
+                player.play()
+                state = .buffering
+                return
+            } catch {
+                // 继续走失败展示
+            }
+        }
+        self.error = error.localizedDescription
+        state = .failed
+        controlsVisible = true
+    }
+
+    private func handlePlaybackFailure() {
+        guard !closed else { return }
+        player.pause()
+        AppLog.player.debug("播放中断，尝试备用线路")
+        if fallbackAttempts < 2 {
+            fallbackAttempts += 1
+            Task { await retryWithFallback() }
+            return
+        }
+        state = .failed
+        error = "播放中断，请重试或切换片源"
+    }
+
+    private static func safePrefix(_ url: String) -> String {
+        if url.hasPrefix("/") { return "file:" + url.suffix(24) }
+        guard let value = URL(string: url) else { return "invalid" }
+        return "\(value.scheme ?? "?")://\(value.host ?? "?"):\(value.port ?? 0)\(value.path.prefix(24))"
+    }
+
+    private func retryWithFallback() async {
+        guard let plan else { return }
+        do {
+            let next = try await app.api.fallback(plan)
+            guard next.mediaURL != nil else {
+                throw CoreFailure("备用线路不可用")
+            }
+            self.plan = next
+            let position = self.position
+            let clearURL = try await playableURL(for: next)
+            player.replaceCurrentItem(with: AVPlayerItem(url: clearURL))
+            player.play()
+            if position > 1 {
+                await player.seek(to: CMTime(seconds: position, preferredTimescale: 600))
+            }
+            state = .buffering
+        } catch {
+            state = .failed
+            self.error = "播放中断，请重试或切换片源"
+        }
+    }
+
+    func retry() {
+        if let plan, plan.hasAlternative {
+            Task {
+                await retryWithFallback()
+            }
+        } else {
+            Task {
+                await loadEpisode(episodeNumber, position: position)
+            }
+        }
+    }
+
+    private func tick(_ time: CMTime) {
+        guard !closed else { return }
+        let seconds = time.seconds
+        if seconds.isFinite, seconds >= 0 {
+            position = seconds
+        }
+        if let itemDuration = player.currentItem?.duration.seconds, itemDuration.isFinite, itemDuration > 0 {
+            duration = itemDuration
+        }
+        if duration > 0 {
+            maybeLoadDanmaku()
+        }
+        if Date().timeIntervalSince(lastPersist) > 8 {
+            persist()
+        }
+        if app.account.loggedIn, Date().timeIntervalSince(lastCloudReport) > 30 {
+            lastCloudReport = Date()
+            reportProgress()
+        }
+    }
+
+    private func handleEnded() {
+        guard !closed else { return }
+        PlayerDiagnostics.log("ended episode=\(episodeNumber)")
+        persist(force: true)
+        reportProgress()
+        if autoNext, canGoNext {
+            Task {
+                await loadEpisode(episodeNumber + 1, position: 0)
+            }
+        } else {
+            state = .ended
+            controlsVisible = true
+        }
+    }
+
+    func persist(force: Bool = false) {
+        guard drama.id.isEmpty == false, episodeNumber > 0 else { return }
+        if !force && Date().timeIntervalSince(lastPersist) < 3 { return }
+        lastPersist = Date()
+        app.library.record(
+            drama: drama,
+            episode: episodeNumber,
+            position: position,
+            duration: duration
+        )
+    }
+
+    func reportProgress() {
+        guard app.account.loggedIn, drama.source == "hongguo" else { return }
+        let current = (drama, episodeNumber, position, duration)
+        Task {
+            await app.api.reportProgress(current.0, episode: current.1, position: current.2, duration: current.3)
+        }
+    }
+
+    func togglePlayPause() {
+        switch state {
+        case .playing, .buffering:
+            player.pause()
+            state = .paused
+            persist(force: true)
+        case .ended:
+            Task { await loadEpisode(episodeNumber, position: 0) }
+        default:
+            player.play()
+            state = .playing
+        }
+        controlsVisible = true
+    }
+
+    func playIfPaused() {
+        guard state == .paused || state == .ended else { return }
+        player.play()
+        state = .playing
+    }
+
+    func seek(to seconds: Double) {
+        let target = min(max(seconds, 0), duration > 0 ? duration : seconds)
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        position = target
+        danmakuPages.removeAll()
+        danmakuItems.removeAll()
+    }
+
+    func skip(_ delta: Double) {
+        seek(to: position + delta)
+        controlsVisible = true
+    }
+
+    func setRate(_ value: Double) {
+        rate = value
+        if state == .playing || state == .buffering {
+            player.rate = Float(value)
+        }
+    }
+
+    func setQuality(_ value: Int) {
+        guard value != quality else { return }
+        let paused = state != .playing
+        let target = position
+        Task {
+            await loadEpisode(episodeNumber, position: target, autoplay: !paused, qualityOverride: value)
+        }
+    }
+
+    func setAspect(_ value: VideoAspect) {
+        aspect = value
+    }
+
+    func setBrightness(_ value: Double) {
+        brightness = min(max(value, 0), 1)
+        #if os(iOS)
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen }
+            .first?.brightness = CGFloat(brightness)
+        #endif
+    }
+
+    func next() {
+        guard canGoNext else { return }
+        Task { await loadEpisode(episodeNumber + 1, position: 0) }
+    }
+
+    func previous() {
+        guard canGoPrevious else { return }
+        Task { await loadEpisode(episodeNumber - 1, position: 0) }
+    }
+
+    func selectEpisode(_ number: Int) {
+        showEpisodes = false
+        guard number != episodeNumber else { return }
+        Task { await loadEpisode(number, position: 0) }
+    }
+
+    func switchSource(to group: SourceGroup) async {
+        showSources = false
+        app.busy = "正在切换到\(group.title)"
+        defer { app.busy = nil }
+        do {
+            let match = try await SourceSwitcher.find(drama, in: group, app: app)
+            let resume = position
+            let number = episodeNumber
+            preloadTask?.cancel()
+            if let old = preloaded, !old.plan.session.isEmpty {
+                await app.api.release(old.plan.session)
+            }
+            preloaded = nil
+            drama = match
+            detail = nil
+            episodes = []
+            app.toast.show("已切换到\(group.title)", style: .success)
+            await loadEpisode(number, position: resume)
+        } catch {
+            app.toast.show(error.localizedDescription, style: .error)
+        }
+    }
+
+    func toggleDanmaku() {
+        danmakuOn.toggle()
+        app.settings.danmaku = danmakuOn
+        if danmakuOn {
+            danmakuTask?.cancel()
+            danmakuTask = Task { await loadDanmakuWindow() }
+        } else {
+            danmakuTask?.cancel()
+            danmakuItems.removeAll()
+        }
+    }
+
+    func downloadCurrent() {
+        guard let detail, let episode = currentEpisode else { return }
+        Task {
+            do {
+                let added = try await app.api.enqueueDownloads(detail, episodes: [episode])
+                app.toast.show(added > 0 ? "已加入下载" : "已在下载列表", style: .success)
+            } catch {
+                app.toast.show(error.localizedDescription, style: .error)
+            }
+        }
+    }
+
+    func saveProgressNow() {
+        persist(force: true)
+        reportProgress()
+    }
+
+    func close() {
+        if isFullscreen {
+            isFullscreen = false
+            #if os(iOS)
+            OrientationController.portrait()
+            #endif
+        }
+        guard !closed else { return }
+        closed = true
+        saveProgressNow()
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        if let timeObserver {
+            player.removeTimeObserver(timeObserver)
+            self.timeObserver = nil
+        }
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+            self.endObserver = nil
+        }
+        if let failObserver {
+            NotificationCenter.default.removeObserver(failObserver)
+            self.failObserver = nil
+        }
+        statusObservation?.invalidate()
+        statusObservation = nil
+        loadTask?.cancel()
+        loadWatchdog?.cancel()
+        itemStatusObservation?.invalidate()
+        itemStatusObservation = nil
+        danmakuTask?.cancel()
+        PlayerDiagnostics.log("close episode=\(episodeNumber) state=\(state)")
+        if let interruptionObserver {
+            NotificationCenter.default.removeObserver(interruptionObserver)
+            self.interruptionObserver = nil
+        }
+        if let routeObserver {
+            NotificationCenter.default.removeObserver(routeObserver)
+            self.routeObserver = nil
+        }
+        preloadTask?.cancel()
+        preloadTask = nil
+        let preloadedSession = preloaded?.plan.session ?? ""
+        preloaded = nil
+        let session = plan?.session ?? ""
+        plan = nil
+        Task {
+            if !session.isEmpty { await app.api.release(session) }
+            if !preloadedSession.isEmpty { await app.api.release(preloadedSession) }
+            await app.api.cancelPlayback()
+        }
+        #if os(iOS)
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen }
+            .first?.brightness = originalBrightness
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
+    }
+
+    private func resetDanmaku() {
+        danmakuPages.removeAll()
+        danmakuItems.removeAll()
+        danmakuLastLoad = .distantPast
+    }
+
+    private func maybeLoadDanmaku() {
+        guard danmakuOn, let plan, !plan.local, !plan.danmakuId.isEmpty else { return }
+        guard duration > 0, position > 0 else { return }
+        guard danmakuTask == nil || danmakuTask?.isCancelled == true else { return }
+        let start = Int(position * 1000) / 30000 * 30000
+        if danmakuPages[start] != nil { return }
+        if Date().timeIntervalSince(danmakuLastLoad) < 2 { return }
+        danmakuTask = Task { await loadDanmakuWindow(start: start) }
+    }
+
+    private func loadDanmakuWindow(start: Int? = nil) async {
+        guard danmakuOn, let plan, !plan.local, !plan.danmakuId.isEmpty else { return }
+        let window = start ?? (Int(position * 1000) / 30000 * 30000)
+        if danmakuPages[window] != nil { return }
+        danmakuLastLoad = Date()
+        let durationMs = max(Int(duration * 1000), window + 1)
+        do {
+            let page = try await app.api.danmaku(plan: plan, startMs: window, durationMs: durationMs)
+            guard !closed, danmakuOn, plan.danmakuId == self.plan?.danmakuId else { return }
+            danmakuPages[window] = page
+            let cutoff = position * 1000 - 12_000
+            danmakuItems.removeAll { Double($0.timeMs) < cutoff }
+            danmakuItems.append(contentsOf: page.items)
+            danmakuItems.sort { $0.timeMs < $1.timeMs }
+            if danmakuPages.count > 6 {
+                let keys = danmakuPages.keys.sorted()
+                for key in keys.dropLast(6) { danmakuPages.removeValue(forKey: key) }
+            }
+        } catch {
+            // 弹幕失败不影响播放。
+        }
+        danmakuTask = nil
+    }
+}

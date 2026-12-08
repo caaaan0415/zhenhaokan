@@ -1,0 +1,111 @@
+import AVFoundation
+import SwiftUI
+
+#if os(iOS)
+import UIKit
+
+struct PlayerSurface: UIViewRepresentable {
+    let player: AVPlayer
+    var gravity: AVLayerVideoGravity = .resizeAspect
+    var onLayer: ((AVPlayerLayer) -> Void)?
+
+    final class Coordinator {
+        var attached = false
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> PlayerLayerUIView {
+        let view = PlayerLayerUIView()
+        view.backgroundColor = .clear
+        view.playerLayer.backgroundColor = UIColor.clear.cgColor
+        view.playerLayer.player = player
+        view.playerLayer.videoGravity = gravity
+        onLayer?(view.playerLayer)
+        context.coordinator.attached = true
+        return view
+    }
+
+    func updateUIView(_ view: PlayerLayerUIView, context: Context) {
+        if view.playerLayer.player !== player {
+            view.playerLayer.player = player
+        }
+        view.playerLayer.videoGravity = gravity
+        if !context.coordinator.attached {
+            onLayer?(view.playerLayer)
+            context.coordinator.attached = true
+        }
+    }
+}
+#else
+import AppKit
+
+struct PlayerSurface: NSViewRepresentable {
+    let player: AVPlayer
+    var gravity: AVLayerVideoGravity = .resizeAspect
+    var onLayer: ((AVPlayerLayer) -> Void)?
+
+    final class Coordinator {
+        var attached = false
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> PlayerLayerUIView {
+        let view = PlayerLayerUIView()
+        view.wantsLayer = true
+        view.playerLayer.player = player
+        view.playerLayer.videoGravity = gravity
+        onLayer?(view.playerLayer)
+        context.coordinator.attached = true
+        return view
+    }
+
+    func updateNSView(_ view: PlayerLayerUIView, context: Context) {
+        if view.playerLayer.player !== player {
+            view.playerLayer.player = player
+        }
+        view.playerLayer.videoGravity = gravity
+        if !context.coordinator.attached {
+            onLayer?(view.playerLayer)
+            context.coordinator.attached = true
+        }
+    }
+}
+#endif
+
+struct DanmakuOverlay: View {
+    let items: [DanmakuItem]
+    let position: Double
+    let enabled: Bool
+
+    private var visible: [DanmakuItem] {
+        guard enabled else { return [] }
+        let now = position * 1000
+        return items.filter { now >= Double($0.timeMs) && now < Double($0.timeMs) + 8000 }
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(visible.enumerated()), id: \.element.id) { index, item in
+                    let elapsed = position * 1000 - Double(item.timeMs)
+                    let progress = min(max(elapsed / 8000, 0), 1)
+                    Text(item.text)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.94))
+                        .shadow(color: .black.opacity(0.75), radius: 2, x: 0, y: 1)
+                        .fixedSize()
+                        .offset(
+                            x: proxy.size.width - progress * (proxy.size.width + 320),
+                            y: 10 + CGFloat((index % 4)) * 28
+                        )
+                        .opacity(progress >= 0.94 ? (1 - progress) / 0.06 : 1)
+                }
+            }
+            .clipped()
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

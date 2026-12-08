@@ -1,0 +1,241 @@
+import Observation
+import SwiftUI
+
+enum AppTab: Hashable {
+    case discover
+    case library
+    case downloads
+}
+
+enum AppSheet: Identifiable {
+    case account
+    case settings
+    case detail(Drama)
+
+    var id: String {
+        switch self {
+        case .account: return "account"
+        case .settings: return "settings"
+        case .detail(let drama): return "detail-\(drama.id)"
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class AppModel {
+    enum Phase {
+        case launching
+        case ready
+        case failed(String)
+    }
+
+    let api = CoreAPI.shared
+    let library = LocalLibrary()
+    let toast = ToastCenter()
+    let fold = FoldState()
+    var phase: Phase = .launching
+    var build = BuildInfo()
+    var account = HongguoAccount()
+    var selectedTab: AppTab = .discover
+    var cachedHuangguo: [String: [Drama]] = [:]
+    enum SourceMatch {
+        case found(Drama)
+        case none
+    }
+    var sourceMatches: [String: [SourceGroup: SourceMatch]] = [:]
+    private var sourcePrefetching: Set<String> = []
+    var player: PlayerSession?
+    var busy: String?
+    var sheet: AppSheet?
+    var searchSheet = false
+
+    var accountSheet: Bool {
+        get { if case .account = sheet { return true }; return false }
+        set {
+            if newValue {
+                sheet = .account
+            } else if case .account = sheet {
+                sheet = nil
+            }
+        }
+    }
+
+    var settingsSheet: Bool {
+        get { if case .settings = sheet { return true }; return false }
+        set {
+            if newValue {
+                sheet = .settings
+            } else if case .settings = sheet {
+                sheet = nil
+            }
+        }
+    }
+
+    var detailDrama: Drama? {
+        get { if case .detail(let drama) = sheet { return drama }; return nil }
+        set {
+            if let newValue {
+                sheet = .detail(newValue)
+            } else if case .detail = sheet {
+                sheet = nil
+            }
+        }
+    }
+
+    var settings: AppSettings {
+        get { library.settings }
+        set { library.settings = newValue }
+    }
+
+    var sourceID = SourceChannel.hongguo.sourceID
+    var channelsUnlocked = false
+    var showChannelPassword = false
+
+    var currentSourceID: String {
+        get { sourceID }
+        set {
+            sourceID = newValue
+            library.settings.source = newValue
+        }
+    }
+
+    var currentGroup: SourceGroup {
+        SourceGroup.group(for: sourceID)
+    }
+
+    var currentChannel: SourceChannel {
+        SourceChannel.channel(for: sourceID) ?? .hongguo
+    }
+
+    var visibleHistory: [WatchEntry] {
+        library.history.filter { channelsUnlocked || $0.drama.source == "hongguo" }
+    }
+
+    var continueWatching: WatchEntry? {
+        let entries = visibleHistory
+        return entries.first { !$0.finished } ?? entries.first
+    }
+
+    func start() async {
+        phase = .launching
+        do {
+            try AppPaths.prepare()
+            let info = try await api.initialize(directory: AppPaths.core.path)
+            guard info.allSources else {
+                phase = .failed("本地核心不是全站源版本。请用 python3 scripts/build_ios_native.py 重新构建后再安装。")
+                return
+            }
+            build = info
+            sourceID = SourceChannel.hongguo.sourceID
+            channelsUnlocked = false
+            if library.settings.source != sourceID {
+                library.settings.source = sourceID
+            }
+            phase = .ready
+            await loadCachedSources()
+            await refreshAccount()
+        } catch {
+            phase = .failed(error.localizedDescription)
+        }
+    }
+
+    func loadCachedSources() async {
+        for group in SourceGroup.allCases where !group.supportsOnlineSearch {
+            for source in group.sourceIDs {
+                if let page = try? await api.cached(source: source) {
+                    cachedHuangguo[source] = page.items
+                }
+            }
+        }
+    }
+
+    func refreshAccount() async {
+        do {
+            account = try await api.hongguoAccount()
+        } catch {
+            account = HongguoAccount()
+        }
+    }
+
+    func setChannel(_ channel: SourceChannel) {
+        guard channelsUnlocked || channel == .hongguo else {
+            showChannelPassword = true
+            return
+        }
+        guard sourceID != channel.sourceID else { return }
+        currentSourceID = channel.sourceID
+        toast.show("已切换到\(channel.title)")
+    }
+
+    @discardableResult
+    func unlockChannels(_ password: String) -> Bool {
+        let value = password.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value == "0415" else {
+            toast.show("密码不正确", style: .error)
+            return false
+        }
+        channelsUnlocked = true
+        toast.show("已解锁其他频道", style: .success)
+        return true
+    }
+
+    func play(_ drama: Drama, episode: Int? = nil, position: Double? = nil, localOnly: Bool = false) {
+        let entry = library.entry(for: drama.id)
+        let targetEpisode = episode ?? entry?.episode ?? 1
+        let targetPosition = position ?? (episode == nil ? entry?.position : nil)
+        player = PlayerSession(
+            drama: drama,
+            episodeNumber: max(1, targetEpisode),
+            startPosition: max(0, targetPosition ?? 0),
+            localOnly: localOnly
+        )
+    }
+
+    func closePlayer() {
+        player = nil
+    }
+
+    @discardableResult
+    func requireLogin() -> Bool {
+        if account.loggedIn { return true }
+        toast.show("请先登录红果账号", style: .info)
+        accountSheet = true
+        return false
+    }
+
+    func switchSource(for drama: Drama, to group: SourceGroup, episode: Int?, position: Double?) async {
+        await SourceSwitcher.open(drama: drama, group: group, app: self, episode: episode, position: position)
+    }
+
+    func prefetchSourceMatches(for drama: Drama) {
+        guard channelsUnlocked else { return }
+        guard !drama.id.isEmpty, !sourcePrefetching.contains(drama.id) else { return }
+        sourcePrefetching.insert(drama.id)
+        let title = drama.title
+        Task {
+            defer { sourcePrefetching.remove(drama.id) }
+            for group in [SourceGroup.dsd, .huangguo] where !group.sourceIDs.contains(drama.source) {
+                var matches: [Drama] = []
+                if !group.supportsOnlineSearch {
+                    if let cached = SourceSwitcher.cachedMatch(for: drama, in: group, app: self) {
+                        matches = [cached]
+                    }
+                } else {
+                    for source in group.sourceIDs {
+                        if let page = try? await api.catalog(source: source, query: title),
+                           let match = TitleMatcher.best(in: page.items, title: title) {
+                            matches.append(match)
+                            break
+                        }
+                    }
+                }
+                sourceMatches[drama.id, default: [:]][group] = matches.first.map(SourceMatch.found) ?? SourceMatch.none
+            }
+        }
+    }
+
+    func knownMatch(for drama: Drama, group: SourceGroup) -> SourceMatch? {
+        sourceMatches[drama.id]?[group]
+    }
+}

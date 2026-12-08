@@ -1,0 +1,109 @@
+import SwiftUI
+
+struct SettingsSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    private var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return "\(version) (\(build))"
+    }
+
+    private var donePlacement: ToolbarItemPlacement {
+        #if os(iOS)
+        .topBarTrailing
+        #else
+        .primaryAction
+        #endif
+    }
+
+    var body: some View {
+        @Bindable var app = app
+        NavigationStack {
+            List {
+                Section("账号") {
+                    Button {
+                        app.accountSheet = true
+                    } label: {
+                        HStack {
+                            Label("红果账号", systemImage: "person.crop.circle")
+                            Spacer()
+                            Text(app.account.loggedIn ? (app.account.name.isEmpty ? "已登录" : app.account.name) : "未登录")
+                                .foregroundStyle(Palette.textSecondary)
+                        }
+                    }
+                }
+                Section("播放") {
+                    Toggle("自动下一集", isOn: Binding(
+                        get: { app.settings.autoNext },
+                        set: { app.settings.autoNext = $0 }
+                    ))
+                    Toggle("弹幕默认开启", isOn: Binding(
+                        get: { app.settings.danmaku },
+                        set: { app.settings.danmaku = $0 }
+                    ))
+                }
+                Section("发现") {
+                    Toggle("英雄静音预览", isOn: Binding(
+                        get: { app.settings.discoverPreview },
+                        set: { app.settings.discoverPreview = $0 }
+                    ))
+                    Toggle("玻璃效果", isOn: Binding(
+                        get: { app.settings.glass },
+                        set: { app.settings.glass = $0 }
+                    ))
+                }
+                if !app.channelsUnlocked {
+                    Section("频道") {
+                        Button {
+                            app.settingsSheet = false
+                            app.showChannelPassword = true
+                        } label: {
+                            Label("解锁其他频道", systemImage: "lock.open")
+                        }
+                    }
+                }
+                if app.channelsUnlocked {
+                    Section("频道") {
+                        ForEach(SourceChannel.allCases) { channel in
+                            Button {
+                                app.setChannel(channel)
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(channel.title)
+                                            .foregroundStyle(Palette.textPrimary)
+                                        Text(channel.caption)
+                                            .font(Typography.badge)
+                                            .foregroundStyle(Palette.textTertiary)
+                                    }
+                                    Spacer()
+                                    if app.currentChannel == channel {
+                                        Image(systemName: "checkmark").foregroundStyle(Palette.amber)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Section("关于") {
+                    LabeledContent("原生版", value: appVersion)
+                    LabeledContent("本地核心", value: app.build.version)
+                    LabeledContent("站源", value: app.build.allSources ? "全站源" : "仅红果")
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
+            .navigationTitle("设置")
+            .inlineTitleChrome()
+            .toolbar {
+                ToolbarItem(placement: donePlacement) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+        .tint(Palette.amber)
+    }
+}

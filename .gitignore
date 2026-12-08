@@ -1,0 +1,22 @@
+# 构建与缓存
+work/
+dist/
+native/build/
+**/DerivedData/
+**/xcuserdata/
+**/.DS_Store
+**/__pycache__/
+*.pyc
+*.log
+
+# 原生依赖与产物
+ios/DuanjuCore/
+ios_native/Frameworks/
+macos_native/Frameworks/
+macos_native/Helpers/
+native/modulecore/bundled/.gitkeep
+
+# 签名与个人配置
+*.p12
+*.mobileprovision
+*.xcconfig.local

@@ -1,0 +1,85 @@
+name: ZhenHaokan
+options:
+  minimumXcodeGenVersion: "2.38.0"
+  deploymentTarget:
+    iOS: "27.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+settings:
+  base:
+    DEVELOPMENT_TEAM: RJ8PT64JWW
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "1.4.2"
+    CURRENT_PROJECT_VERSION: "8"
+    IPHONEOS_DEPLOYMENT_TARGET: "27.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    ENABLE_PREVIEWS: YES
+    SWIFT_EMIT_LOC_STRINGS: NO
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+targets:
+  ZhenHaokan:
+    type: application
+    platform: iOS
+    sources:
+      - path: ZhenHaokan
+        excludes:
+          - "Resources/Info.plist"
+    settings:
+      base:
+        PRODUCT_NAME: ZhenHaokan
+        PRODUCT_BUNDLE_IDENTIFIER: com.chenshengquan.zhenhaokan
+        INFOPLIST_FILE: ZhenHaokan/Resources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_OBJC_BRIDGING_HEADER: ZhenHaokan/ZhenHaokan-Bridging-Header.h
+        HEADER_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../ios/DuanjuCore/DuanjuCore.xcframework/ios-arm64/Headers"
+        OTHER_LDFLAGS: "$(inherited) -Wl,-u,_DuanjuRequest -Wl,-u,_DuanjuFree -Wl,-export_dynamic -lz -lc++ -lresolv"
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+    dependencies:
+      - framework: ../ios/DuanjuCore/DuanjuCore.xcframework
+        embed: false
+        link: true
+      - framework: Frameworks/ffmpegkit.xcframework
+        embed: true
+        codeSign: true
+      - framework: Frameworks/libavcodec.xcframework
+        embed: true
+        codeSign: true
+      - framework: Frameworks/libavdevice.xcframework
+        embed: true
+        codeSign: true
+      - framework: Frameworks/libavfilter.xcframework
+        embed: true
+        codeSign: true
+      - framework: Frameworks/libavformat.xcframework
+        embed: true
+        codeSign: true
+      - framework: Frameworks/libavutil.xcframework
+        embed: true
+        codeSign: true
+      - framework: Frameworks/libswresample.xcframework
+        embed: true
+        codeSign: true
+      - framework: Frameworks/libswscale.xcframework
+        embed: true
+        codeSign: true
+      - sdk: VideoToolbox.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreVideo.framework
+      - sdk: AudioToolbox.framework
+schemes:
+  ZhenHaokan:
+    build:
+      targets:
+        ZhenHaokan: all
+    run:
+      config: Debug
+    archive:
+      config: Release
