@@ -34,6 +34,11 @@ final class AppModel {
     let library = LocalLibrary()
     let toast = ToastCenter()
     let fold = FoldState()
+    var settings: AppSettings {
+        didSet { library.settings = settings }
+    }
+    private(set) var libraryRevision = 0
+    var playerFullscreen = false
     var phase: Phase = .launching
     var build = BuildInfo()
     var account = HongguoAccount()
@@ -83,9 +88,12 @@ final class AppModel {
         }
     }
 
-    var settings: AppSettings {
-        get { library.settings }
-        set { library.settings = newValue }
+    init() {
+        settings = library.settings
+    }
+
+    func touchLibrary() {
+        libraryRevision &+= 1
     }
 
     var sourceID = SourceChannel.hongguo.sourceID
@@ -96,7 +104,10 @@ final class AppModel {
         get { sourceID }
         set {
             sourceID = newValue
-            library.settings.source = newValue
+            guard settings.source != newValue else { return }
+            var next = settings
+            next.source = newValue
+            settings = next
         }
     }
 
@@ -109,7 +120,8 @@ final class AppModel {
     }
 
     var visibleHistory: [WatchEntry] {
-        library.history.filter { channelsUnlocked || $0.drama.source == "hongguo" }
+        _ = libraryRevision
+        return library.history.filter { channelsUnlocked || $0.drama.source == "hongguo" }
     }
 
     var continueWatching: WatchEntry? {
@@ -129,8 +141,10 @@ final class AppModel {
             build = info
             sourceID = SourceChannel.hongguo.sourceID
             channelsUnlocked = false
-            if library.settings.source != sourceID {
-                library.settings.source = sourceID
+            if settings.source != sourceID {
+                var next = settings
+                next.source = sourceID
+                settings = next
             }
             phase = .ready
             await loadCachedSources()

@@ -74,12 +74,22 @@ final class PlayerModel {
     private var originalBrightness: CGFloat = 0.5
     private var closed = false
     private var fallbackAttempts = 0
+    private struct PreparedEpisode {
+        var episode: Int
+        var quality: Int
+        var plan: PlaybackPlan
+        var item: AVPlayerItem
+    }
+
     private var preloadTask: Task<Void, Never>?
-    private var preloaded: (episode: Int, quality: Int, plan: PlaybackPlan)?
+    private var preloaded: PreparedEpisode?
     private var interruptionObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
     private var wasPlayingBeforeInterruption = false
     private var resumeOnForeground = false
+    private var backgrounded = false
+    private var wantsPlayback = false
+    private var backgroundResumeKick = false
 
     init(session: PlayerSession, app: AppModel) {
         self.app = app
@@ -127,33 +137,37 @@ final class PlayerModel {
         await loadEpisode(episodeNumber, position: startPosition)
     }
 
-    private func configureAudio() {
+    private var inBackground: Bool {
         #if os(iOS)
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .moviePlayback)
-            try session.setActive(true)
-            PlayerDiagnostics.log("audio category=\(session.category.rawValue) active")
-        } catch {
-            PlayerDiagnostics.log("audio configure failed: \(error.localizedDescription)")
-            AppLog.player.error("音频会话配置失败: \(error.localizedDescription, privacy: .public)")
-        }
+        if backgrounded { return true }
+        return UIApplication.shared.applicationState != .active
+        #else
+        return false
         #endif
+    }
+
+    private func configureAudio(enteringBackground: Bool = false) {
+        PlaybackAudio.activate(force: enteringBackground)
     }
 
     func handleScenePhase(_ phase: ScenePhase) {
         PlayerDiagnostics.log("scene \(String(describing: phase)) state=\(state) rate=\(player.rate)")
         switch phase {
         case .background:
-            resumeOnForeground = state == .playing || state == .buffering
-            configureAudio()
-            if state == .playing {
-                player.play()
+            backgrounded = true
+            resumeOnForeground = wantsPlayback || state == .playing || state == .buffering
+            configureAudio(enteringBackground: true)
+            if resumeOnForeground {
+                wantsPlayback = true
+                if player.rate == 0, state != .loading, state != .failed, state != .ended {
+                    startPlayback()
+                }
             }
         case .active:
+            backgrounded = false
             configureAudio()
-            if resumeOnForeground, state != .failed, state != .ended {
-                player.play()
+            if resumeOnForeground, state != .failed, state != .ended, state != .loading, player.rate == 0 {
+                startPlayback()
             }
             resumeOnForeground = false
         default:
@@ -167,14 +181,15 @@ final class PlayerModel {
         PlayerDiagnostics.log("audio interruption type=\(type.rawValue) state=\(state)")
         switch type {
         case .began:
-            wasPlayingBeforeInterruption = state == .playing || state == .buffering
+            wasPlayingBeforeInterruption = wantsPlayback || state == .playing || state == .buffering
+            wantsPlayback = false
             player.pause()
-            if state != .failed { state = .paused }
+            if state != .failed, state != .ended { state = .paused }
         case .ended:
             let options = AVAudioSession.InterruptionOptions(rawValue: optionsRaw)
-            configureAudio()
+            configureAudio(enteringBackground: true)
             if wasPlayingBeforeInterruption, options.contains(.shouldResume) {
-                player.play()
+                startPlayback()
                 state = .playing
             }
             wasPlayingBeforeInterruption = false
@@ -254,16 +269,25 @@ final class PlayerModel {
         }
         player.seek(to: .zero)
         player.volume = 1
+        player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
     }
 
     private func updateControlState(_ status: AVPlayer.TimeControlStatus) {
         guard !closed else { return }
         switch status {
         case .playing:
+            backgroundResumeKick = false
             if state != .failed { state = .playing }
         case .waitingToPlayAtSpecifiedRate:
             if state != .failed { state = .buffering }
         case .paused:
+            if wantsPlayback, inBackground, !backgroundResumeKick,
+               state == .playing || state == .buffering,
+               player.currentItem?.status != .failed {
+                backgroundResumeKick = true
+                player.playImmediately(atRate: Float(rate > 0 ? rate : 1))
+                return
+            }
             if state != .failed && state != .ended && state != .loading {
                 state = .paused
             }
@@ -286,11 +310,21 @@ final class PlayerModel {
     }
 
     private func performLoad(_ number: Int, position: Double, autoplay: Bool, quality requestedQuality: Int, generation current: Int) async {
-        PlayerDiagnostics.log("load episode=\(number) quality=\(requestedQuality) autoplay=\(autoplay)")
+        PlayerDiagnostics.log("load episode=\(number) quality=\(requestedQuality) autoplay=\(autoplay) background=\(inBackground)")
+        let preserveItem = inBackground && autoplay
+        #if os(iOS)
+        let backgroundHold = preserveItem ? PlaybackAudio.hold("zhenhaokan.next") : nil
+        defer { backgroundHold?.end() }
+        #endif
         state = .loading
         error = nil
-        player.pause()
-        player.replaceCurrentItem(with: nil)
+        if preserveItem {
+            wantsPlayback = true
+        } else {
+            wantsPlayback = autoplay
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+        }
         preloadTask?.cancel()
         let previousSession = plan?.session ?? ""
         plan = nil
@@ -317,6 +351,7 @@ final class PlayerModel {
                 }
             }
             let resolved: PlaybackPlan
+            var preparedItem: AVPlayerItem?
             if localOnly {
                 guard let local = try await app.api.localPlayback(drama, episode: episode) else {
                     throw CoreFailure("本地视频不可用，请重新下载或选择在线播放")
@@ -325,10 +360,18 @@ final class PlayerModel {
             } else if let cached = preloaded,
                       cached.episode == target,
                       cached.quality == requestedQuality,
+                      cached.item.status != .failed,
                       isUsablePreload(cached.plan) {
                 preloaded = nil
                 resolved = cached.plan
+                preparedItem = cached.item
             } else {
+                if let cached = preloaded {
+                    preloaded = nil
+                    if !cached.plan.session.isEmpty {
+                        await app.api.release(cached.plan.session)
+                    }
+                }
                 resolved = try await app.api.resolve(drama, episode: episode, quality: requestedQuality)
             }
             guard current == generation else {
@@ -340,20 +383,31 @@ final class PlayerModel {
             quality = requestedQuality
             qualities = resolved.qualities
             resetDanmaku()
-            let url = try await playableURL(for: resolved)
-            let item = AVPlayerItem(url: url)
+            let item: AVPlayerItem
+            if let preparedItem {
+                item = preparedItem
+            } else {
+                let url = try await playableURL(for: resolved)
+                guard current == generation else {
+                    await app.api.release(resolved.session)
+                    return
+                }
+                item = AVPlayerItem(url: url)
+            }
             player.replaceCurrentItem(with: item)
             attachItem(item)
             player.rate = Float(rate)
             if position > 1 {
                 await player.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                guard current == generation else { return }
             }
             if autoplay {
-                player.play()
+                startPlayback()
+                state = .buffering
             } else {
+                wantsPlayback = false
                 state = .paused
             }
-            state = autoplay ? .buffering : .paused
             PlayerDiagnostics.log("load ok episode=\(target) session=\(resolved.session) url=\(resolved.url.prefix(48))")
             startLoadWatchdog()
             persist(force: true)
@@ -368,6 +422,10 @@ final class PlayerModel {
             guard current == generation else { return }
             PlayerDiagnostics.log("load failed episode=\(number) error=\(error.localizedDescription)")
             AppLog.player.debug("播放加载失败")
+            wantsPlayback = false
+            if preserveItem {
+                player.pause()
+            }
             await handleLoadFailure(error)
         }
     }
@@ -395,24 +453,54 @@ final class PlayerModel {
                 await self.app.api.release(plan.session)
                 return
             }
+            let url: URL
+            do {
+                url = try await self.mediaURL(for: plan)
+            } catch {
+                await self.app.api.release(plan.session)
+                return
+            }
+            guard !Task.isCancelled, !self.closed, self.episodeNumber == currentEpisode else {
+                await self.app.api.release(plan.session)
+                return
+            }
             if let old = self.preloaded, !old.plan.session.isEmpty {
                 await self.app.api.release(old.plan.session)
             }
-            self.preloaded = (nextNumber, quality, plan)
+            guard !Task.isCancelled, !self.closed, self.episodeNumber == currentEpisode else {
+                await self.app.api.release(plan.session)
+                return
+            }
+            self.preloaded = PreparedEpisode(
+                episode: nextNumber,
+                quality: quality,
+                plan: plan,
+                item: AVPlayerItem(url: url)
+            )
+            PlayerDiagnostics.log("preload ready episode=\(nextNumber)")
         }
     }
 
-    private func playableURL(for plan: PlaybackPlan) async throws -> URL {
+    private func mediaURL(for plan: PlaybackPlan) async throws -> URL {
         if plan.decryptionKey.isEmpty {
             guard let url = plan.mediaURL else {
                 throw CoreFailure("没有取到播放地址")
             }
             return url
         }
-        loadingMessage = "正在解密播放"
-        state = .loading
-        defer { loadingMessage = "" }
         return try await FFmpegDecoder.clearMedia(for: plan)
+    }
+
+    private func playableURL(for plan: PlaybackPlan) async throws -> URL {
+        let encrypted = !plan.decryptionKey.isEmpty
+        if encrypted {
+            loadingMessage = "正在解密播放"
+            state = .loading
+        }
+        defer {
+            if encrypted { loadingMessage = "" }
+        }
+        return try await mediaURL(for: plan)
     }
 
     private func attachItem(_ item: AVPlayerItem) {
@@ -451,7 +539,7 @@ final class PlayerModel {
                 let item = AVPlayerItem(url: clearURL)
                 player.replaceCurrentItem(with: item)
                 attachItem(item)
-                player.play()
+                startPlayback()
                 state = .buffering
                 return
             } catch {
@@ -465,6 +553,7 @@ final class PlayerModel {
 
     private func handlePlaybackFailure() {
         guard !closed else { return }
+        wantsPlayback = false
         player.pause()
         AppLog.player.debug("播放中断，尝试备用线路")
         if fallbackAttempts < 2 {
@@ -493,7 +582,7 @@ final class PlayerModel {
             let position = self.position
             let clearURL = try await playableURL(for: next)
             player.replaceCurrentItem(with: AVPlayerItem(url: clearURL))
-            player.play()
+            startPlayback()
             if position > 1 {
                 await player.seek(to: CMTime(seconds: position, preferredTimescale: 600))
             }
@@ -543,12 +632,78 @@ final class PlayerModel {
         persist(force: true)
         reportProgress()
         if autoNext, canGoNext {
-            Task {
-                await loadEpisode(episodeNumber + 1, position: 0)
+            let nextNumber = episodeNumber + 1
+            if let prepared = takePrepared(episode: nextNumber) {
+                playPrepared(prepared)
+            } else {
+                Task {
+                    await loadEpisode(nextNumber, position: 0)
+                }
             }
         } else {
+            wantsPlayback = false
             state = .ended
             controlsVisible = true
+        }
+    }
+
+    private func takePrepared(episode number: Int) -> PreparedEpisode? {
+        guard let prepared = preloaded,
+              prepared.episode == number,
+              prepared.quality == quality,
+              prepared.item.status != .failed,
+              isUsablePreload(prepared.plan) else { return nil }
+        preloaded = nil
+        return prepared
+    }
+
+    private func playPrepared(_ prepared: PreparedEpisode) {
+        guard !closed else { return }
+        generation += 1
+        loadTask?.cancel()
+        let previousSession = plan?.session ?? ""
+        episodeNumber = prepared.episode
+        plan = prepared.plan
+        fallbackAttempts = 0
+        quality = prepared.quality
+        qualities = prepared.plan.qualities
+        error = nil
+        resetDanmaku()
+        player.replaceCurrentItem(with: prepared.item)
+        attachItem(prepared.item)
+        startPlayback()
+        state = .buffering
+        PlayerDiagnostics.log("advance episode=\(prepared.episode) background=\(inBackground)")
+        startLoadWatchdog()
+        persist(force: true)
+        schedulePreload(quality: prepared.quality)
+        if danmakuOn {
+            danmakuTask?.cancel()
+            danmakuTask = Task { [weak self] in
+                await self?.loadDanmakuWindow()
+            }
+        }
+        let session = previousSession
+        Task {
+            await app.api.cancelPlayback()
+            if !session.isEmpty {
+                await app.api.release(session)
+            }
+        }
+    }
+
+    private func startPlayback() {
+        guard !closed else { return }
+        wantsPlayback = true
+        backgroundResumeKick = false
+        let speed = Float(rate > 0 ? rate : 1)
+        if inBackground {
+            player.playImmediately(atRate: speed)
+        } else {
+            player.play()
+            if abs(rate - 1) > 0.01 {
+                player.rate = speed
+            }
         }
     }
 
@@ -575,13 +730,14 @@ final class PlayerModel {
     func togglePlayPause() {
         switch state {
         case .playing, .buffering:
+            wantsPlayback = false
             player.pause()
             state = .paused
             persist(force: true)
         case .ended:
             Task { await loadEpisode(episodeNumber, position: 0) }
         default:
-            player.play()
+            startPlayback()
             state = .playing
         }
         controlsVisible = true
@@ -589,7 +745,7 @@ final class PlayerModel {
 
     func playIfPaused() {
         guard state == .paused || state == .ended else { return }
-        player.play()
+        startPlayback()
         state = .playing
     }
 
@@ -716,6 +872,7 @@ final class PlayerModel {
         }
         guard !closed else { return }
         closed = true
+        wantsPlayback = false
         saveProgressNow()
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -762,7 +919,7 @@ final class PlayerModel {
         UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.screen }
             .first?.brightness = originalBrightness
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        PlaybackAudio.deactivate()
         #endif
     }
 
@@ -814,5 +971,73 @@ final class PlayerModel {
             reportDanmakuFailure(error)
         }
         danmakuTask = nil
+    }
+}
+
+@MainActor
+final class PlaybackBackgroundHold {
+    #if os(iOS)
+    private var id: UIBackgroundTaskIdentifier = .invalid
+    #endif
+
+    init(name: String) {
+        #if os(iOS)
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.end()
+            }
+        }
+        #else
+        _ = name
+        #endif
+    }
+
+    func end() {
+        #if os(iOS)
+        let current = id
+        guard current != .invalid else { return }
+        id = .invalid
+        UIApplication.shared.endBackgroundTask(current)
+        #endif
+    }
+}
+
+@MainActor
+enum PlaybackAudio {
+    #if os(iOS)
+    private static var categoryReady = false
+    private static var activated = false
+    #endif
+
+    static func hold(_ name: String) -> PlaybackBackgroundHold {
+        PlaybackBackgroundHold(name: name)
+    }
+
+    static func activate(force: Bool) {
+        #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        do {
+            if !categoryReady {
+                try session.setCategory(.playback, mode: .moviePlayback)
+                categoryReady = true
+                PlayerDiagnostics.log("audio category=playback")
+            }
+            if force || !activated {
+                try session.setActive(true)
+                activated = true
+                PlayerDiagnostics.log("audio active force=\(force)")
+            }
+        } catch {
+            PlayerDiagnostics.log("audio configure failed: \(error.localizedDescription)")
+            AppLog.player.error("音频会话配置失败: \(error.localizedDescription, privacy: .public)")
+        }
+        #endif
+    }
+
+    static func deactivate() {
+        #if os(iOS)
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        activated = false
+        #endif
     }
 }

@@ -126,7 +126,8 @@ struct ChannelBrowseView: View {
     @Environment(AppModel.self) private var app
     @State private var model = ChannelBrowseModel()
     @State private var scrolledID: String?
-    @State private var pagerWidth: CGFloat = 0
+    @State private var pagerEpoch = 0
+    @State private var snapTask: Task<Void, Never>?
 
     private var heroItems: [Drama] {
         Array(model.items.prefix(10))
@@ -137,7 +138,7 @@ struct ChannelBrowseView: View {
             ZStack(alignment: .top) {
                 ScrollView(.vertical) {
                     VStack(spacing: 0) {
-                        heroPager(proxy)
+                        heroPager(width: proxy.size.width, height: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom)
                         content
                     }
                 }
@@ -216,59 +217,60 @@ struct ChannelBrowseView: View {
         .safeAreaPadding(.top, 2)
     }
 
-    private func pageWidth(_ fallback: CGFloat) -> CGFloat {
-        pagerWidth > 0 ? pagerWidth : fallback
-    }
-
-    private func heroPager(_ proxy: GeometryProxy) -> some View {
-        let height = proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
-        return GeometryReader { pager in
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 0) {
-                    if heroItems.isEmpty {
-                        placeholderHero(width: pageWidth(pager.size.width), height: height)
-                    } else {
-                        ForEach(heroItems) { drama in
-                            ChannelHeroPage(
-                                drama: drama,
-                                active: heroItems.indices.contains(model.index)
-                                    && heroItems[model.index].id == drama.id,
-                                onOpenDetail: { app.detailDrama = drama }
-                            )
-                            .frame(width: pageWidth(pager.size.width), height: height)
-                            .id(drama.id)
-                        }
+    private func heroPager(width: CGFloat, height: CGFloat) -> some View {
+        let pageWidth = max(width, 1)
+        return ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                if heroItems.isEmpty {
+                    placeholderHero(width: pageWidth, height: height)
+                } else {
+                    ForEach(heroItems) { drama in
+                        ChannelHeroPage(
+                            drama: drama,
+                            active: heroItems.indices.contains(model.index)
+                                && heroItems[model.index].id == drama.id,
+                            onOpenDetail: { app.detailDrama = drama }
+                        )
+                        .frame(width: pageWidth, height: height)
+                        .id(drama.id)
                     }
                 }
-                .scrollTargetLayout()
             }
-            .scrollIndicators(.hidden)
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $scrolledID)
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.width
-            } action: { value in
-                guard value > 0, abs(value - pagerWidth) > 0.5 else { return }
-                pagerWidth = value
-                guard let anchor = heroItems.indices.contains(model.index)
-                    ? heroItems[model.index].id : scrolledID else { return }
-                scrolledID = nil
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(50))
-                    scrolledID = anchor
-                }
-            }
-            .onChange(of: scrolledID) { _, value in
-                guard let value, let index = heroItems.firstIndex(where: { $0.id == value }) else { return }
-                model.index = index
-                if index >= heroItems.count - 2, model.hasMore {
-                    Task { await model.loadMore(app: app) }
-                }
+            .scrollTargetLayout()
+        }
+        .scrollIndicators(.hidden)
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $scrolledID, anchor: .leading)
+        .id(pagerEpoch)
+        .onChange(of: pageWidth) { _, _ in
+            schedulePagerSnap()
+        }
+        .onChange(of: scrolledID) { _, value in
+            guard let value, let index = heroItems.firstIndex(where: { $0.id == value }) else { return }
+            model.index = index
+            if index >= heroItems.count - 2, model.hasMore {
+                Task { await model.loadMore(app: app) }
             }
         }
-        .frame(height: height)
+        .frame(width: pageWidth, height: height)
         .clipped()
         .backgroundExtensionEffect(isEnabled: false)
+    }
+
+    private func schedulePagerSnap() {
+        snapTask?.cancel()
+        guard heroItems.indices.contains(model.index) else { return }
+        let anchor = heroItems[model.index].id
+        snapTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                scrolledID = anchor
+                pagerEpoch += 1
+            }
+        }
     }
 
     private func placeholderHero(width: CGFloat, height: CGFloat) -> some View {

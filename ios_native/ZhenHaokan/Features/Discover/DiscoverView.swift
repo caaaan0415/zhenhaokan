@@ -6,7 +6,8 @@ struct DiscoverView: View {
     @Environment(\.verticalSizeClass) private var verticalSize
     @State private var model = DiscoverModel()
     @State private var scrolledID: String?
-    @State private var pagerWidth: CGFloat = 0
+    @State private var pagerEpoch = 0
+    @State private var snapTask: Task<Void, Never>?
 
     var body: some View {
         if app.currentChannel == .hongguo {
@@ -32,10 +33,11 @@ struct DiscoverView: View {
     }
 
     private func standardLayout(_ proxy: GeometryProxy) -> some View {
-        ZStack(alignment: .top) {
+        let height = proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
+        return ZStack(alignment: .top) {
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
-                    heroPager(proxy)
+                    heroPager(width: proxy.size.width, height: height)
                     recommendations
                 }
             }
@@ -47,19 +49,18 @@ struct DiscoverView: View {
     }
 
     private func splitLayout(_ proxy: GeometryProxy) -> some View {
-        ZStack(alignment: .top) {
+        let height = proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
+        return ZStack(alignment: .top) {
             HStack(spacing: 0) {
-                heroPager(proxy, height: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom, minimal: true)
+                GeometryReader { column in
+                    heroPager(width: column.size.width, height: height, minimal: true)
+                }
                 sidePanel
                     .frame(width: proxy.size.width * 0.42)
             }
             .ignoresSafeArea(edges: [.top, .bottom])
             header
         }
-    }
-
-    private func pageWidth(_ fallback: CGFloat) -> CGFloat {
-        pagerWidth > 0 ? pagerWidth : fallback
     }
 
     private var currentDrama: Drama? {
@@ -220,59 +221,64 @@ struct DiscoverView: View {
         .safeAreaPadding(.top, 2)
     }
 
-    private func heroPager(_ proxy: GeometryProxy, height fixedHeight: CGFloat? = nil, minimal: Bool = false) -> some View {
-        let height = fixedHeight ?? (proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom)
-        return GeometryReader { pager in
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 0) {
-                    if model.items.isEmpty {
-                        placeholderHero(width: pageWidth(pager.size.width), height: height)
-                    } else {
-                        ForEach(Array(model.items.enumerated()), id: \.element.id) { index, drama in
-                            HeroPage(
-                                drama: drama,
-                                index: index,
-                                current: index == model.index,
-                                minimal: minimal,
-                                onOpenDetail: { app.detailDrama = drama }
-                            )
-                            .frame(width: pageWidth(pager.size.width), height: height)
-                            .id(drama.id)
-                        }
+    private func heroPager(width: CGFloat, height: CGFloat, minimal: Bool = false) -> some View {
+        let pageWidth = max(width, 1)
+        return ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                if model.items.isEmpty {
+                    placeholderHero(width: pageWidth, height: height)
+                } else {
+                    ForEach(Array(model.items.enumerated()), id: \.element.id) { index, drama in
+                        HeroPage(
+                            drama: drama,
+                            index: index,
+                            current: index == model.index,
+                            minimal: minimal,
+                            onOpenDetail: { app.detailDrama = drama }
+                        )
+                        .frame(width: pageWidth, height: height)
+                        .id(drama.id)
                     }
                 }
-                .scrollTargetLayout()
             }
-            .scrollIndicators(.hidden)
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $scrolledID)
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.width
-            } action: { value in
-                guard value > 0, abs(value - pagerWidth) > 0.5 else { return }
-                pagerWidth = value
-                guard let anchor = model.items.indices.contains(model.index)
-                    ? model.items[model.index].id : scrolledID else { return }
-                scrolledID = nil
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(50))
-                    scrolledID = anchor
-                }
+            .scrollTargetLayout()
+        }
+        .scrollIndicators(.hidden)
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $scrolledID, anchor: .leading)
+        .id(pagerEpoch)
+        .onChange(of: pageWidth) { _, _ in
+            schedulePagerSnap()
+        }
+        .onChange(of: scrolledID) { _, value in
+            guard let value, let index = model.items.firstIndex(where: { $0.id == value }) else { return }
+            model.index = index
+            if let drama = model.items.first(where: { $0.id == value }) {
+                app.prefetchSourceMatches(for: drama)
             }
-            .onChange(of: scrolledID) { _, value in
-                guard let value, let index = model.items.firstIndex(where: { $0.id == value }) else { return }
-                model.index = index
-                if let drama = model.items.first(where: { $0.id == value }) {
-                    app.prefetchSourceMatches(for: drama)
-                }
-                if index >= model.items.count - 3 {
-                    Task { await model.loadMore(app: app) }
-                }
+            if index >= model.items.count - 3 {
+                Task { await model.loadMore(app: app) }
             }
         }
-        .frame(height: height)
+        .frame(width: pageWidth, height: height)
         .clipped()
         .backgroundExtensionEffect(isEnabled: false)
+    }
+
+    private func schedulePagerSnap() {
+        snapTask?.cancel()
+        guard model.items.indices.contains(model.index) else { return }
+        let anchor = model.items[model.index].id
+        snapTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                scrolledID = anchor
+                pagerEpoch += 1
+            }
+        }
     }
 
     private func placeholderHero(width: CGFloat, height: CGFloat) -> some View {

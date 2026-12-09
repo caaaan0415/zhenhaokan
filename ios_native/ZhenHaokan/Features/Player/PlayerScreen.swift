@@ -38,6 +38,10 @@ struct PlayerScreen: View {
         }
         .onDisappear {
             model?.close()
+            app.playerFullscreen = false
+            #if os(macOS)
+            MacPlaybackChrome.sync(videoFullscreen: false)
+            #endif
         }
     }
 }
@@ -98,6 +102,16 @@ private struct PlayerContentView: View {
         }
         .onChange(of: model.isFullscreen) { _, hidden in
             applyStatusBar(hidden)
+            model.app.playerFullscreen = hidden
+            #if os(macOS)
+            MacPlaybackChrome.sync(videoFullscreen: hidden)
+            let desired = hidden
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(450))
+                guard model.isFullscreen == desired else { return }
+                MacPlaybackChrome.reapply(videoFullscreen: desired)
+            }
+            #endif
         }
         .onChange(of: model.state) { _, _ in scheduleHide() }
         .onChange(of: scenePhase) { _, phase in
@@ -238,9 +252,6 @@ private struct PlayerContentView: View {
                 .accessibilityLabel("画中画")
             }
             Menu {
-                if !SourceSwitcher.selections(for: model.drama, app: model.app).isEmpty {
-                    Button("切换片源", systemImage: "rectangle.2.swap") { model.showSources = true }
-                }
                 Button("剧集详情", systemImage: "info.circle") { showDetail = true }
                 Button("下载本集", systemImage: "arrow.down.circle") { model.downloadCurrent() }
                 Toggle("自动下一集", isOn: Binding(
@@ -257,6 +268,11 @@ private struct PlayerContentView: View {
                     .foregroundStyle(Palette.textPrimary)
                     .frame(width: 40, height: 44)
             }
+            .menuIndicator(.hidden)
+            #if os(macOS)
+            .menuStyle(.borderlessButton)
+            .buttonStyle(.plain)
+            #endif
             .accessibilityLabel("更多")
         }
         .padding(.horizontal, 6)
@@ -486,14 +502,6 @@ private struct PlayerContentView: View {
         } else {
             OrientationController.portrait()
         }
-        #else
-        if let window = NSApplication.shared.keyWindow {
-            if model.isFullscreen {
-                window.toggleFullScreen(nil)
-            } else if window.styleMask.contains(.fullScreen) {
-                window.toggleFullScreen(nil)
-            }
-        }
         #endif
         scheduleHide()
     }
@@ -561,7 +569,71 @@ private struct FullscreenChrome: ViewModifier {
             .persistentSystemOverlays(hidden ? .hidden : .automatic)
         #else
         content
+            .ignoresSafeArea(edges: hidden ? .all : [])
         #endif
     }
 }
+
+#if os(macOS)
+@MainActor
+private enum MacPlaybackChrome {
+    private struct Snapshot {
+        var titleVisibility: NSWindow.TitleVisibility
+        var transparent: Bool
+        var separator: NSTitlebarSeparatorStyle
+        var toolbarVisible: Bool
+        var fullSize: Bool
+    }
+
+    private static var requestedFullscreen: Bool?
+    private static var snapshot: Snapshot?
+
+    static func sync(videoFullscreen: Bool) {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        if videoFullscreen, snapshot == nil {
+            snapshot = Snapshot(
+                titleVisibility: window.titleVisibility,
+                transparent: window.titlebarAppearsTransparent,
+                separator: window.titlebarSeparatorStyle,
+                toolbarVisible: window.toolbar?.isVisible ?? true,
+                fullSize: window.styleMask.contains(.fullSizeContentView)
+            )
+        }
+        if requestedFullscreen != videoFullscreen {
+            let isFull = window.styleMask.contains(.fullScreen)
+            if videoFullscreen != isFull {
+                window.toggleFullScreen(nil)
+            }
+            requestedFullscreen = videoFullscreen
+        }
+        reapply(videoFullscreen: videoFullscreen, to: window)
+    }
+
+    static func reapply(videoFullscreen: Bool) {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        reapply(videoFullscreen: videoFullscreen, to: window)
+    }
+
+    static func reapply(videoFullscreen: Bool, to window: NSWindow) {
+        if videoFullscreen {
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
+            window.toolbar?.isVisible = false
+            window.styleMask.insert(.fullSizeContentView)
+        } else if let saved = snapshot {
+            window.titleVisibility = saved.titleVisibility
+            window.titlebarAppearsTransparent = saved.transparent
+            window.titlebarSeparatorStyle = saved.separator
+            window.toolbar?.isVisible = saved.toolbarVisible
+            if saved.fullSize {
+                window.styleMask.insert(.fullSizeContentView)
+            } else {
+                window.styleMask.remove(.fullSizeContentView)
+            }
+            snapshot = nil
+        }
+    }
+}
+#endif
 

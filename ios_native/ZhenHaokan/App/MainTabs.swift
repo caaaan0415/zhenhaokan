@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct MainTabs: View {
     @Environment(AppModel.self) private var app
@@ -17,6 +20,9 @@ struct MainTabs: View {
             #endif
         }
         .modifier(PlayerPresentations(app: app))
+        #if os(macOS)
+        .toolbarVisibility(app.playerFullscreen ? .hidden : .automatic, for: .windowToolbar)
+        #endif
         .alert("输入密码", isPresented: $app.showChannelPassword) {
                 SecureField("密码", text: $password)
                 Button("取消", role: .cancel) { password = "" }
@@ -64,9 +70,15 @@ struct MainTabs: View {
 private struct TabBarPresentation: ViewModifier {
     func body(content: Content) -> some View {
         #if os(iOS)
-        content
-            .tabBarMinimizeBehavior(.onScrollDown)
-            .tabViewStyle(.sidebarAdaptable)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            content
+                .tabBarMinimizeBehavior(.onScrollDown)
+                .tabViewStyle(.sidebarAdaptable)
+        } else {
+            content
+                .tabBarMinimizeBehavior(.onScrollDown)
+                .tabViewStyle(.tabBarOnly)
+        }
         #else
         content
             .tabViewStyle(.sidebarAdaptable)

@@ -9,9 +9,9 @@ struct HeroPreview: View {
 
     @State private var player = AVPlayer()
     @State private var session = ""
-    @State private var loading = false
     @State private var visible = false
     @State private var loopToken: NSObjectProtocol?
+    @State private var generation = 0
 
     var body: some View {
         PlayerLayerView(player: player, gravity: .resizeAspectFill)
@@ -19,6 +19,9 @@ struct HeroPreview: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .task(id: taskKey) { await update() }
+            .onChange(of: app.settings.discoverPreview) { _, _ in
+                Task { await update() }
+            }
             .onDisappear { stop() }
     }
 
@@ -27,24 +30,25 @@ struct HeroPreview: View {
     }
 
     private func update() async {
+        generation += 1
+        let ticket = generation
         let shouldRun = active && scenePhase == .active && app.settings.discoverPreview
         guard shouldRun else {
             stop()
             return
         }
-        guard !loading, player.currentItem == nil else { return }
-        loading = true
-        defer { loading = false }
+        guard player.currentItem == nil else { return }
         if ProcessInfo.processInfo.isLowPowerModeEnabled {
             PlayerDiagnostics.log("hero preview skipped low power")
             return
         }
         do {
             let detail = try await app.api.detail(drama)
+            guard ticket == generation else { return }
             guard let episode = detail.episodes.first(where: { $0.number == app.library.entry(for: drama.id)?.episode })
                 ?? detail.episodes.first else { return }
             let plan = try await app.api.resolve(drama, episode: episode)
-            guard active else {
+            guard ticket == generation, active, app.settings.discoverPreview else {
                 await app.api.release(plan.session)
                 return
             }
@@ -58,7 +62,7 @@ struct HeroPreview: View {
             } else {
                 url = try await FFmpegDecoder.clearMedia(for: plan)
             }
-            guard active else {
+            guard ticket == generation, active, app.settings.discoverPreview else {
                 await app.api.release(plan.session)
                 return
             }

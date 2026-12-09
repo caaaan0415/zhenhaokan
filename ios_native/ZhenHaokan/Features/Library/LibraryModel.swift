@@ -48,8 +48,10 @@ final class LibraryModel {
         generation += 1
         let current = generation
         if segment == .history {
+            if force { app.library.load() }
             await syncHistory(app: app, force: force)
             guard current == generation else { return }
+            app.touchLibrary()
             return
         }
         guard segment.needsLogin else { return }
@@ -122,12 +124,15 @@ final class LibraryModel {
     func remove(_ drama: Drama, from segment: Segment, app: AppModel) async {
         if segment == .history {
             app.library.remove(dramaID: drama.id)
+            app.touchLibrary()
             return
         }
         let command = "remove"
         do {
             try await app.api.hongguoCommand(kind: segment.kind, command: command, drama: drama)
-            cloudItems[segment]?.removeAll { $0.id == drama.id }
+            var next = cloudItems[segment] ?? []
+            next.removeAll { $0.id == drama.id }
+            cloudItems[segment] = next
             app.toast.show("已取消\(segment.title)", style: .success)
         } catch {
             app.toast.show(error.localizedDescription, style: .error)

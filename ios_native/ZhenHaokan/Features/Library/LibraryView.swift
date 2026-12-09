@@ -7,33 +7,30 @@ struct LibraryView: View {
     private var items: [Drama] { model.items(app: app) }
 
     var body: some View {
-        VStack(spacing: 12) {
-            header
-                .padding(.horizontal, Metrics.pagePadding)
-                .padding(.top, 8)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    SegmentedTabs(
-                        titles: LibraryModel.Segment.allCases.map(\.title),
-                        selection: Binding(
-                            get: { model.segment.rawValue },
-                            set: { value in
-                                guard let segment = LibraryModel.Segment(rawValue: value) else { return }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                SegmentedTabs(
+                    titles: LibraryModel.Segment.allCases.map(\.title),
+                    selection: Binding(
+                        get: { model.segment.rawValue },
+                        set: { value in
+                            guard let segment = LibraryModel.Segment(rawValue: value) else { return }
                             Task { await model.select(segment, app: app) }
-                            }
-                        )
+                        }
                     )
-                    if model.segment == .history, let continueEntry = app.continueWatching {
-                        continueCard(continueEntry)
-                    }
-                    content
+                )
+                if model.segment == .history, let continueEntry = app.continueWatching {
+                    continueCard(continueEntry)
                 }
-                .padding(.horizontal, Metrics.pagePadding)
-                .padding(.top, 4)
-                .padding(.bottom, 120)
+                content
             }
-            .refreshable { await model.load(app: app, force: true) }
+            .padding(.horizontal, Metrics.pagePadding)
+            .padding(.top, 8)
+            .padding(.bottom, 120)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .refreshable { await model.load(app: app, force: true) }
         .onChange(of: app.account.loggedIn) { _, loggedIn in
             guard loggedIn else { return }
             Task { await model.load(app: app, force: true) }
@@ -50,6 +47,25 @@ struct LibraryView: View {
                 .font(.system(size: 34, weight: .black))
                 .foregroundStyle(Palette.textPrimary)
             Spacer()
+            Button {
+                Task { await model.load(app: app, force: true) }
+            } label: {
+                Group {
+                    if model.syncing || model.loading {
+                        ProgressView().controlSize(.small).tint(Palette.textPrimary)
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 16, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(Palette.textPrimary)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(.ultraThinMaterial))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.6))
+            }
+            .buttonStyle(.plain)
+            .disabled(model.syncing || model.loading)
+            .accessibilityLabel("刷新")
             Button {
                 app.settingsSheet = true
             } label: {
@@ -109,7 +125,7 @@ struct LibraryView: View {
                 actionTitle: "登录红果",
                 action: { app.accountSheet = true }
             )
-        } else if model.loading {
+        } else if model.loading && items.isEmpty {
             LoadingBlock(height: 160)
         } else if let error = model.error {
             ErrorStateView(message: error) { Task { await model.load(app: app) } }

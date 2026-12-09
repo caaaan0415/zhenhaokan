@@ -173,6 +173,11 @@ struct HeroPage: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
             }
+            .menuIndicator(.hidden)
+            #if os(macOS)
+            .menuStyle(.borderlessButton)
+            .buttonStyle(.plain)
+            #endif
         }
         .padding(.trailing, 12)
         .padding(.bottom, 110)

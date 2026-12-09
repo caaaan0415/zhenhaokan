@@ -62,11 +62,7 @@ final class PiPManager: NSObject, AVPictureInPictureControllerDelegate {
     }
 
     private func activateAudioSession() {
-        #if os(iOS)
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .moviePlayback, options: [])
-        try? session.setActive(true)
-        #endif
+        PlaybackAudio.activate(force: false)
     }
 
     nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
