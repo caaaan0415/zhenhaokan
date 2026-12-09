@@ -46,19 +46,11 @@ final class DiscoverModel {
         loading = true
         error = nil
         do {
-            if genre == .recommend {
-                let pool = try await randomPool(app: app, more: false)
-                guard current == generation else { return }
-                items = pool
-                hasMore = true
-                index = 0
-            } else {
-                let page = try await app.api.recommendations(genre: genre.category, force: true)
-                guard current == generation else { return }
-                items = page.items
-                hasMore = page.hasMore
-                index = 0
-            }
+            let page = try await app.api.recommendations(genre: genre.category, force: true)
+            guard current == generation else { return }
+            items = page.items
+            hasMore = page.hasMore
+            index = 0
         } catch {
             guard current == generation else { return }
             self.error = error.localizedDescription
@@ -69,57 +61,15 @@ final class DiscoverModel {
     func loadMore(app: AppModel) async {
         guard !loading, !loadingMore, hasMore, !items.isEmpty else { return }
         loadingMore = true
-        if genre == .recommend {
-            let pool = (try? await randomPool(app: app, more: true)) ?? []
+        do {
+            let page = try await app.api.recommendations(genre: genre.category, more: true)
             let existing = Set(items.map(\.id))
-            let added = pool.filter { !existing.contains($0.id) }
-            items.append(contentsOf: added)
-            hasMore = !added.isEmpty
-            if items.count > 120 {
-                items = Array(items.prefix(120))
-            }
-        } else {
-            do {
-                let page = try await app.api.recommendations(genre: genre.category, more: true)
-                let existing = Set(items.map(\.id))
-                items.append(contentsOf: page.items.filter { !existing.contains($0.id) })
-                hasMore = page.hasMore
-            } catch {
-                hasMore = false
-            }
+            items.append(contentsOf: page.items.filter { !existing.contains($0.id) })
+            hasMore = page.hasMore
+        } catch {
+            hasMore = false
         }
         loadingMore = false
-    }
-
-    private func randomPool(app: AppModel, more: Bool) async throws -> [Drama] {
-        async let comicPage = fetch(app: app, genre: .comic, more: more)
-        async let aiPage = fetch(app: app, genre: .ai, more: more)
-        let (comic, ai) = await (comicPage, aiPage)
-        guard !(comic == nil && ai == nil) else {
-            throw CoreFailure("推荐暂时没有内容，请稍后重试")
-        }
-        var pool: [Drama] = []
-        pool.append(contentsOf: comic?.items ?? [])
-        pool.append(contentsOf: ai?.items ?? [])
-        pool.shuffle()
-        var seen = Set<String>()
-        var result: [Drama] = []
-        for drama in pool where !drama.id.isEmpty {
-            if seen.contains(drama.id) { continue }
-            if isRealPersonDrama(drama) { continue }
-            seen.insert(drama.id)
-            result.append(drama)
-        }
-        return result
-    }
-
-    private func fetch(app: AppModel, genre: Genre, more: Bool) async -> CatalogPage? {
-        try? await app.api.recommendations(genre: genre.category, more: more, force: !more)
-    }
-
-    private func isRealPersonDrama(_ drama: Drama) -> Bool {
-        let text = drama.category + " " + drama.tags.joined(separator: " ")
-        return text.contains("真人")
     }
 
     func select(genre newGenre: Genre, app: AppModel) async {
@@ -146,7 +96,13 @@ final class DiscoverModel {
             } else {
                 if wasOn { favorited.remove(drama.id) } else { favorited.insert(drama.id) }
             }
-            app.toast.show(wasOn ? "已取消" : "已收藏", style: .success)
+            let message: String
+            if kind == "likes" {
+                message = wasOn ? "已取消点赞" : "已点赞"
+            } else {
+                message = wasOn ? "已取消" : "已收藏"
+            }
+            app.toast.show(message, style: .success)
         } catch {
             app.toast.show(error.localizedDescription, style: .error)
         }

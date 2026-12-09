@@ -41,6 +41,7 @@ const (
 	hongguoReserveListPath   = "/reading/user/subscribe/list/v1/"
 	hongguoReservePath       = "/reading/user/subscribe/delete/v"
 	hongguoPersonalPath      = "/reading/bookapi/bookmall/tab/v"
+	hongguoBookmallCellPath  = "/reading/bookapi/bookmall/cell/change/v"
 )
 
 var hongguoMobilePattern = regexp.MustCompile(`^1\d{10}$`)
@@ -543,6 +544,31 @@ func (engine *nativeEngine) hongguoShelf(ctx context.Context, drama nativeDrama,
 	return map[string]any{"done": true}, nil
 }
 
+func hongguoLikePayload(seriesID, videoID string, add bool) map[string]any {
+	action := 4
+	if add {
+		action = 3
+	}
+	return map[string]any{
+		"action_category":      1,
+		"action_reason_remark": "like_click",
+		"action_type":          action,
+		"object_id":            videoID,
+		"object_type":          6,
+		"video_id":             seriesID,
+		"shark_param": map[string]any{
+			"enter_from":    "MainFragmentActivity",
+			"previous_page": "",
+			"page_list":     "MainFragmentActivity",
+		},
+		"business_param": map[string]any{
+			"book_id":          0,
+			"has_aigc_content": false,
+			"modify_count":     0,
+		},
+	}
+}
+
 func (engine *nativeEngine) hongguoLike(ctx context.Context, drama nativeDrama, add bool) (map[string]any, error) {
 	if _, err := engine.requireHongguoAccount(); err != nil {
 		return nil, err
@@ -551,12 +577,14 @@ func (engine *nativeEngine) hongguoLike(ctx context.Context, drama nativeDrama, 
 	if err != nil {
 		return nil, err
 	}
-	action := "4"
-	if add {
-		action = "3"
+	videoID := strings.TrimSpace(drama.SourceVideoID)
+	if !hongguoNumericID.MatchString(videoID) {
+		videoID, err = engine.downloader.hongguoFirstEpisodeVideoID(ctx, seriesID)
+		if err != nil {
+			return nil, err
+		}
 	}
-	form := url.Values{"object_id": {seriesID}, "object_type": {"6"}, "action_type": {action}}
-	result, _, err := engine.downloader.hongguoAccountCall(ctx, http.MethodPost, hongguoLikePath, nil, form, nil)
+	result, _, err := engine.downloader.hongguoAccountCall(ctx, http.MethodPost, hongguoLikePath, nil, nil, hongguoLikePayload(seriesID, videoID, add))
 	if err != nil {
 		return nil, err
 	}

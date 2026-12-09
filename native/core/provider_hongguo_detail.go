@@ -112,6 +112,44 @@ func parseHongguoAppDetail(result map[string]any, seriesID string) (hongguoDetai
 	return entry, nil
 }
 
+func (downloader *Downloader) hongguoFirstEpisodeVideoID(ctx context.Context, seriesID string) (string, error) {
+	if !hongguoNumericID.MatchString(seriesID) {
+		return "", errors.New("点赞需要这一集的视频编号")
+	}
+	result, err := downloader.hongguoAppRequest(ctx, http.MethodPost, "/novel/player/video_detail/v1/", nil, map[string]any{"series_id": seriesID})
+	if err != nil {
+		return "", err
+	}
+	detail := nestedMap(result, "data", "video_data")
+	if len(anyList(detail["video_list"])) == 0 {
+		if alt := nestedMap(result, "data"); len(anyList(alt["video_list"])) > 0 {
+			detail = alt
+		}
+	}
+	if id := hongguoLowestVideoID(detail); id != "" {
+		return id, nil
+	}
+	return "", errors.New("点赞需要当前这一集的视频编号")
+}
+
+func hongguoLowestVideoID(detail map[string]any) string {
+	bestIndex := 0
+	bestID := ""
+	for _, row := range anyList(detail["video_list"]) {
+		video, _ := row.(map[string]any)
+		videoID := mapString(video, "vid", "video_id", "videoId")
+		index, err := strconv.Atoi(mapString(video, "vid_index"))
+		if err != nil || !hongguoNumericID.MatchString(videoID) {
+			continue
+		}
+		if bestID == "" || index < bestIndex {
+			bestIndex = index
+			bestID = videoID
+		}
+	}
+	return bestID
+}
+
 func (downloader *Downloader) hongguoCachedDrama(drama Drama) Drama {
 	source, seriesID, valid := splitProviderDramaID(drama.ID)
 	if !valid || source != sourceHongguo {
