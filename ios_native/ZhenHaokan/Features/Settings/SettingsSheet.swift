@@ -45,8 +45,8 @@ struct SettingsSheet: View {
                         set: { app.settings.danmaku = $0 }
                     ))
                 }
-                Section("发现") {
-                    Toggle("英雄静音预览", isOn: Binding(
+                Section {
+                    Toggle("大图静音预览", isOn: Binding(
                         get: { app.settings.discoverPreview },
                         set: { app.settings.discoverPreview = $0 }
                     ))
@@ -54,6 +54,10 @@ struct SettingsSheet: View {
                         get: { app.settings.glass },
                         set: { app.settings.glass = $0 }
                     ))
+                } header: {
+                    Text("发现")
+                } footer: {
+                    Text("打开后，发现页顶部那张大图会自动播放一段静音预览：取这部剧的续播集，循环播放。所有频道都生效；红果的加密视频会先解密再播，低电量模式下跳过。")
                 }
                 if !app.channelsUnlocked {
                     Section("频道") {
