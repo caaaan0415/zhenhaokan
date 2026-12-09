@@ -772,6 +772,8 @@ final class PlayerModel {
         danmakuLastLoad = .distantPast
     }
 
+    private var danmakuLogTick = 0
+
     private func maybeLoadDanmaku() {
         guard danmakuOn, let plan, !plan.local, !plan.danmakuId.isEmpty else { return }
         guard duration > 0, position > 0 else { return }
@@ -808,6 +810,7 @@ final class PlayerModel {
                 for key in keys.dropLast(6) { danmakuPages.removeValue(forKey: key) }
             }
         } catch {
+            PlayerDiagnostics.log("danmaku failed \(error.localizedDescription)")
             reportDanmakuFailure(error)
         }
         danmakuTask = nil

@@ -35,13 +35,30 @@ struct HeroPreview: View {
         guard !loading, player.currentItem == nil else { return }
         loading = true
         defer { loading = false }
-        if ProcessInfo.processInfo.isLowPowerModeEnabled { return }
+        if ProcessInfo.processInfo.isLowPowerModeEnabled {
+            PlayerDiagnostics.log("hero preview skipped low power")
+            return
+        }
         do {
             let detail = try await app.api.detail(drama)
             guard let episode = detail.episodes.first(where: { $0.number == app.library.entry(for: drama.id)?.episode })
                 ?? detail.episodes.first else { return }
             let plan = try await app.api.resolve(drama, episode: episode)
-            guard active, let url = plan.mediaURL else {
+            guard active else {
+                await app.api.release(plan.session)
+                return
+            }
+            let url: URL
+            if plan.decryptionKey.isEmpty {
+                guard let direct = plan.mediaURL else {
+                    await app.api.release(plan.session)
+                    return
+                }
+                url = direct
+            } else {
+                url = try await FFmpegDecoder.clearMedia(for: plan)
+            }
+            guard active else {
                 await app.api.release(plan.session)
                 return
             }
@@ -51,6 +68,7 @@ struct HeroPreview: View {
             player.replaceCurrentItem(with: item)
             player.play()
             visible = true
+            PlayerDiagnostics.log("hero preview playing \(drama.id) episode=\(episode.number)")
             loopToken = NotificationCenter.default.addObserver(
                 forName: AVPlayerItem.didPlayToEndTimeNotification,
                 object: item,
@@ -62,7 +80,7 @@ struct HeroPreview: View {
                 }
             }
         } catch {
-            // 预览失败时回落到封面，不打扰用户。
+            PlayerDiagnostics.log("hero preview failed \(error.localizedDescription)")
         }
     }
 

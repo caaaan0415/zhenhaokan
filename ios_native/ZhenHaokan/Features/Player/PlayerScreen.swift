@@ -114,10 +114,21 @@ private struct PlayerContentView: View {
         VStack(spacing: 0) {
             topBar
             videoPane(fill: false)
+                .overlay { danmakuLayer(topInset: 10, bottomInset: 10) }
             controlsPanel
                 .padding(.top, 22)
             Spacer(minLength: 0)
         }
+    }
+
+    private func danmakuLayer(topInset: CGFloat, bottomInset: CGFloat) -> some View {
+        DanmakuOverlay(
+            items: model.danmakuItems,
+            position: model.position,
+            enabled: model.danmakuSupported,
+            topInset: topInset,
+            bottomInset: bottomInset
+        )
     }
 
     private var fillLayout: some View {
@@ -136,6 +147,8 @@ private struct PlayerContentView: View {
             )
             .ignoresSafeArea()
             .allowsHitTesting(false)
+            danmakuLayer(topInset: 56, bottomInset: 8)
+                .safeAreaPadding(.top, 0)
             VStack(spacing: 0) {
                 if model.controlsVisible { topBar.transition(.opacity) }
                 Spacer()
@@ -164,6 +177,7 @@ private struct PlayerContentView: View {
                     endPoint: .bottom
                 )
                 .allowsHitTesting(false)
+                danmakuLayer(topInset: 56, bottomInset: 8)
                 VStack(spacing: 0) {
                     topBar
                     Spacer()
@@ -269,11 +283,6 @@ private struct PlayerContentView: View {
             PlayerSurface(player: model.player, gravity: model.aspect.gravity) { layer in
                 pip.attach(layer: layer)
             }
-            DanmakuOverlay(
-                items: model.danmakuItems,
-                position: model.position,
-                enabled: model.danmakuOn
-            )
             gestureLayer
             if model.state == .loading || (model.state == .buffering && model.position < 0.5) {
                 VStack(spacing: 10) {
