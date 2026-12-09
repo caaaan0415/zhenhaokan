@@ -22,17 +22,7 @@ struct HeroPage: View {
         ZStack(alignment: .bottomLeading) {
             CoverImage(drama: drama, maxPixel: 1400)
                 .overlay { HeroPreview(drama: drama, active: current && app.player == nil) }
-            LinearGradient(
-                stops: [
-                    .init(color: .black.opacity(0.55), location: 0),
-                    .init(color: .clear, location: 0.26),
-                    .init(color: .clear, location: 0.42),
-                    .init(color: .black.opacity(0.72), location: 0.72),
-                    .init(color: .black.opacity(0.96), location: 1),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+            heroScrim()
             if minimal {
                 minimalContent
             } else {
@@ -124,7 +114,7 @@ struct HeroPage: View {
         }
         .padding(.leading, Metrics.pagePadding)
         .padding(.trailing, 76)
-        .padding(.bottom, 108)
+        .padding(.bottom, heroOverlayInset)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -144,44 +134,64 @@ struct HeroPage: View {
             ) {
                 Task { await model.toggle("favorites", drama: drama, app: app) }
             }
-            ShareLink(item: "\(drama.title) · \(SourceName.short(drama.source)) · \(drama.episodeLabel)") {
-                VStack(spacing: 4) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(Palette.textPrimary)
-                        .frame(width: 44, height: 44)
-                        .background(Circle().fill(.ultraThinMaterial))
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6))
-                    Text("分享")
-                        .font(Typography.badge)
-                        .foregroundStyle(Palette.textSecondary)
-                }
-            }
             Menu {
                 Button("查看详情", systemImage: "info.circle") { onOpenDetail() }
                 Button("下载与选集", systemImage: "arrow.down.circle") { onOpenDetail() }
             } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 19, weight: .bold))
-                        .foregroundStyle(Palette.textPrimary)
-                        .frame(width: 44, height: 44)
-                        .background(Circle().fill(.ultraThinMaterial))
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6))
-                    Text("更多")
-                        .font(Typography.badge)
-                        .foregroundStyle(Palette.textSecondary)
-                }
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(Palette.textPrimary)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(.ultraThinMaterial))
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6))
             }
             .menuIndicator(.hidden)
+            .accessibilityLabel("更多")
             #if os(macOS)
             .menuStyle(.borderlessButton)
             .buttonStyle(.plain)
             #endif
         }
         .padding(.trailing, 12)
-        .padding(.bottom, 110)
+        .padding(.bottom, heroOverlayInset)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .frame(maxHeight: .infinity, alignment: .bottom)
     }
+}
+
+func heroScrim() -> LinearGradient {
+    #if os(macOS)
+    LinearGradient(
+        stops: [
+            .init(color: .black.opacity(0.5), location: 0),
+            .init(color: .clear, location: 0.16),
+            .init(color: .clear, location: 0.62),
+            .init(color: .black.opacity(0.42), location: 0.78),
+            .init(color: .black.opacity(0.68), location: 0.9),
+            .init(color: .black.opacity(0.8), location: 1),
+        ],
+        startPoint: .top,
+        endPoint: .bottom
+    )
+    #else
+    LinearGradient(
+        stops: [
+            .init(color: .black.opacity(0.55), location: 0),
+            .init(color: .clear, location: 0.26),
+            .init(color: .clear, location: 0.42),
+            .init(color: .black.opacity(0.72), location: 0.72),
+            .init(color: .black.opacity(0.96), location: 1),
+        ],
+        startPoint: .top,
+        endPoint: .bottom
+    )
+    #endif
+}
+
+var heroOverlayInset: CGFloat {
+    #if os(macOS)
+    32
+    #else
+    108
+    #endif
 }

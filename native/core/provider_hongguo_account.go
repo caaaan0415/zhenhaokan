@@ -589,9 +589,17 @@ func (engine *nativeEngine) hongguoLike(ctx context.Context, drama nativeDrama, 
 		return nil, err
 	}
 	if err := hongguoReadingError(result); err != nil {
+		if add && hongguoLikeDuplicate(result) {
+			return map[string]any{"done": true}, nil
+		}
 		return nil, err
 	}
 	return map[string]any{"done": true}, nil
+}
+
+func hongguoLikeDuplicate(result map[string]any) bool {
+	message := firstNonEmpty(mapString(result, "message", "msg"), mapString(nestedMap(result, "data"), "message", "msg"))
+	return strings.Contains(message, "重复操作")
 }
 
 func (engine *nativeEngine) hongguoReservation(ctx context.Context, drama nativeDrama, command string) (map[string]any, error) {

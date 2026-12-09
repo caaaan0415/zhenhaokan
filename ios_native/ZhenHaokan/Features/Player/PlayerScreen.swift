@@ -39,6 +39,9 @@ struct PlayerScreen: View {
         .onDisappear {
             model?.close()
             app.playerFullscreen = false
+            #if os(iOS)
+            app.fold.apply([])
+            #endif
             #if os(macOS)
             MacPlaybackChrome.sync(videoFullscreen: false)
             #endif
@@ -63,13 +66,23 @@ private struct PlayerContentView: View {
 
     var body: some View {
         Group {
-            if isRegular, !model.isFullscreen {
+            if let division = model.app.fold.proppedSplit, !model.isFullscreen {
+                proppedLayout(division)
+            } else if isRegular, !model.isFullscreen {
                 regularLayout
             } else {
                 fillLayout
             }
         }
         .background(Color.black)
+        .background {
+            #if os(iOS)
+            ReservedRegionProbe { regions in
+                model.app.fold.apply(regions)
+            }
+            .ignoresSafeArea()
+            #endif
+        }
         .sheet(isPresented: $model.showEpisodes) {
             EpisodeSheet(episodes: model.episodes, current: model.episodeNumber) { number in
                 model.selectEpisode(number)
@@ -122,6 +135,36 @@ private struct PlayerContentView: View {
             model.app.toast.show(message, style: .error)
         }
         .onDisappear { hideTask?.cancel() }
+    }
+
+    private func proppedLayout(_ division: FoldState.Region) -> some View {
+        GeometryReader { proxy in
+            let hinge = min(max(division.frame.height, 1), proxy.size.height * 0.22)
+            let lowerMin: CGFloat = 188
+            let topLimit = max(proxy.size.height - hinge - lowerMin, 80)
+            let top = min(max(division.frame.minY, 80), topLimit)
+            VStack(spacing: 0) {
+                ZStack(alignment: .top) {
+                    videoPane(fill: true)
+                    danmakuLayer(topInset: 52, bottomInset: 6)
+                    topBar
+                        .safeAreaPadding(.top, 4)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: top)
+                .clipped()
+                .background(Color.black)
+                Color.black
+                    .frame(height: hinge)
+                    .accessibilityHidden(true)
+                deckControls
+                    .padding(.top, max(division.margins.bottom, 12))
+                    .safeAreaPadding(.bottom, 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .background(Palette.background)
+            }
+        }
+        .ignoresSafeArea()
     }
 
     private var portraitLayout: some View {
@@ -400,33 +443,57 @@ private struct PlayerContentView: View {
             PlayerScrubber(position: model.position, duration: model.duration) { value in
                 model.seek(to: value)
             }
-            ScrollView(.horizontal) {
-                HStack(spacing: 7) {
-                    PlayerPill(title: "选集", systemImage: "list.number") {
-                        model.showEpisodes = true
-                    }
-                    PlayerPillMenu(title: rateLabel) {
-                        ForEach([0.5, 0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { value in
-                            Button(rateLabel(value)) {
-                                model.setRate(value)
-                            }
-                        }
-                    }
-                    PlayerPill(title: "画面", systemImage: "slider.horizontal.3") {
-                        model.showPicture = true
-                    }
-                    PlayerPill(title: "弹幕", systemImage: "text.bubble", selected: model.danmakuSupported) {
-                        model.toggleDanmaku()
-                    }
-                    Spacer(minLength: 0)
-                    PlayerPill(title: model.isFullscreen ? "退出全屏" : "全屏", systemImage: model.isFullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
-                        toggleFullscreen()
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
+            pillRow
         }
         .padding(.horizontal, Metrics.pagePadding)
+    }
+
+    private var deckControls: some View {
+        VStack(spacing: 16) {
+            PlayerScrubber(position: model.position, duration: model.duration) { value in
+                model.seek(to: value)
+            }
+            TransportControls(
+                state: model.state,
+                canPrevious: model.canGoPrevious,
+                canNext: model.canGoNext,
+                onPrevious: { model.previous() },
+                onNext: { model.next() },
+                onBack10: { model.skip(-10) },
+                onForward10: { model.skip(10) },
+                onToggle: { model.togglePlayPause() }
+            )
+            pillRow
+        }
+        .padding(.horizontal, Metrics.pagePadding)
+    }
+
+    private var pillRow: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 7) {
+                PlayerPill(title: "选集", systemImage: "list.number") {
+                    model.showEpisodes = true
+                }
+                PlayerPillMenu(title: rateLabel) {
+                    ForEach([0.5, 0.75, 1.0, 1.25, 1.5, 2.0], id: \.self) { value in
+                        Button(rateLabel(value)) {
+                            model.setRate(value)
+                        }
+                    }
+                }
+                PlayerPill(title: "画面", systemImage: "slider.horizontal.3") {
+                    model.showPicture = true
+                }
+                PlayerPill(title: "弹幕", systemImage: "text.bubble", selected: model.danmakuSupported) {
+                    model.toggleDanmaku()
+                }
+                Spacer(minLength: 0)
+                PlayerPill(title: model.isFullscreen ? "退出全屏" : "全屏", systemImage: model.isFullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
+                    toggleFullscreen()
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
     }
 
     private var sidePanel: some View {

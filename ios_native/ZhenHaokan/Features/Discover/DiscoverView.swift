@@ -113,16 +113,6 @@ struct DiscoverView: View {
                             label: "收藏",
                             selected: model.favorited.contains(drama.id)
                         ) { Task { await model.toggle("favorites", drama: drama, app: app) } }
-                        ShareLink(item: "\(drama.title) · \(drama.episodeLabel)") {
-                            VStack(spacing: 4) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 19, weight: .semibold))
-                                    .foregroundStyle(Palette.textPrimary)
-                                    .frame(width: 44, height: 44)
-                                    .background(Circle().fill(.ultraThinMaterial))
-                                Text("分享").font(Typography.badge).foregroundStyle(Palette.textSecondary)
-                            }
-                        }
                     }
                     Divider().overlay(Palette.separator)
                     Text("片源")

@@ -51,6 +51,14 @@ final class DiscoverModel {
             items = page.items
             hasMore = page.hasMore
             index = 0
+            if app.account.loggedIn {
+                if let saved = try? await app.api.hongguoLibrary(kind: "likes") {
+                    guard current == generation else { return }
+                    liked = Set(saved.items.map(\.id))
+                }
+            } else {
+                liked = []
+            }
         } catch {
             guard current == generation else { return }
             self.error = error.localizedDescription

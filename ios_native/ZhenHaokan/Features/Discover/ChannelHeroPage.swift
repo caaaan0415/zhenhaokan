@@ -19,17 +19,7 @@ struct ChannelHeroPage: View {
         ZStack(alignment: .bottomLeading) {
             CoverImage(drama: drama, maxPixel: 1400)
                 .overlay { HeroPreview(drama: drama, active: active && app.player == nil) }
-            LinearGradient(
-                stops: [
-                    .init(color: .black.opacity(0.55), location: 0),
-                    .init(color: .clear, location: 0.26),
-                    .init(color: .clear, location: 0.42),
-                    .init(color: .black.opacity(0.72), location: 0.72),
-                    .init(color: .black.opacity(0.96), location: 1),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+            heroScrim()
             content
         }
         .clipped()
@@ -91,7 +81,7 @@ struct ChannelHeroPage: View {
         }
         .padding(.leading, Metrics.pagePadding)
         .padding(.trailing, 24)
-        .padding(.bottom, 108)
+        .padding(.bottom, heroOverlayInset)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

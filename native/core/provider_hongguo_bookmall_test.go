@@ -38,6 +38,15 @@ func TestHongguoLikePayloadUsesEpisodeAndSeries(t *testing.T) {
 	}
 }
 
+func TestHongguoLikeDuplicateCountsAsDone(t *testing.T) {
+	if !hongguoLikeDuplicate(map[string]any{"code": json.Number("1001"), "message": "重复操作"}) {
+		t.Fatal("duplicate add")
+	}
+	if hongguoLikeDuplicate(map[string]any{"code": json.Number("0"), "message": "请求成功"}) {
+		t.Fatal("success is not a duplicate")
+	}
+}
+
 func TestHongguoLowestVideoIDSkipsIncompleteLists(t *testing.T) {
 	detail := map[string]any{"video_list": []any{
 		map[string]any{"vid": "800003", "vid_index": "3"},
