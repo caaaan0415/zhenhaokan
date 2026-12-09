@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ChannelHeroPage: View {
     let drama: Drama
+    let active: Bool
     let onOpenDetail: () -> Void
     @Environment(AppModel.self) private var app
 
@@ -17,6 +18,7 @@ struct ChannelHeroPage: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             CoverImage(drama: drama, maxPixel: 1400)
+                .overlay { HeroPreview(drama: drama, active: active && app.player == nil) }
             LinearGradient(
                 stops: [
                     .init(color: .black.opacity(0.55), location: 0),

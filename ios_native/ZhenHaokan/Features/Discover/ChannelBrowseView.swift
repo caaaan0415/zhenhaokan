@@ -231,6 +231,8 @@ struct ChannelBrowseView: View {
                         ForEach(heroItems) { drama in
                             ChannelHeroPage(
                                 drama: drama,
+                                active: heroItems.indices.contains(model.index)
+                                    && heroItems[model.index].id == drama.id,
                                 onOpenDetail: { app.detailDrama = drama }
                             )
                             .frame(width: pageWidth(pager.size.width), height: height)

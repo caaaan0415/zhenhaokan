@@ -87,10 +87,13 @@ private struct PlayerPresentations: ViewModifier {
                 switch sheet {
                 case .account:
                     AccountSheet()
+                        .modifier(SheetSize(width: 460, height: 620))
                 case .settings:
                     SettingsSheet()
+                        .modifier(SheetSize(width: 480, height: 600))
                 case .detail(let drama):
                     DramaDetailView(drama: drama)
+                        .modifier(SheetSize(width: 900, height: 700))
                 }
             }
     }
@@ -142,6 +145,19 @@ private struct FullscreenItemPresentation<Item: Identifiable, Overlay: View>: Vi
         content.fullScreenCover(item: $item, content: overlay)
         #else
         content.sheet(item: $item, content: overlay)
+        #endif
+    }
+}
+
+private struct SheetSize: ViewModifier {
+    let width: CGFloat
+    let height: CGFloat
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.frame(width: width, height: height)
+        #else
+        content
         #endif
     }
 }
