@@ -148,6 +148,27 @@ struct Drama: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+struct SeasonEntry: Identifiable, Hashable, Sendable {
+    var number: Int
+    var unit: String
+    var playable: Bool
+    var drama: Drama
+
+    var id: String { drama.id }
+    var label: String { "第\(number)\(unit)" }
+
+    static func decode(_ value: JSONValue) -> SeasonEntry? {
+        guard let object = value.object else { return nil }
+        let number = object["number"]?.int ?? 0
+        let unit = object["unit"]?.string ?? ""
+        guard number > 0, unit == "季" || unit == "部" else { return nil }
+        guard let encoded = try? JSONEncoder().encode(object["drama"] ?? .object([:])),
+              let drama = try? JSONDecoder().decode(Drama.self, from: encoded),
+              drama.id.isEmpty == false else { return nil }
+        return SeasonEntry(number: number, unit: unit, playable: object["playable"]?.bool ?? true, drama: drama)
+    }
+}
+
 struct Episode: Identifiable, Hashable, Sendable {
     var raw: [String: JSONValue]
     var id: String

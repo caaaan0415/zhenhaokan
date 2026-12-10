@@ -1,8 +1,42 @@
 import SwiftUI
 
+struct SeasonStrip: View {
+    let seasons: [SeasonEntry]
+    let currentID: String
+    let onSelect: (SeasonEntry) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(seasons) { season in
+                    let selected = season.drama.id == currentID
+                    Button {
+                        onSelect(season)
+                    } label: {
+                        Text(season.label)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(selected ? Palette.amber : (season.playable ? Palette.textPrimary : Palette.textSecondary))
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .background(
+                                Capsule().fill(selected ? Palette.amber.opacity(0.22) : Color.white.opacity(0.06))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(selected || !season.playable)
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+}
+
 struct EpisodeSheet: View {
     let episodes: [Episode]
     let current: Int
+    var seasons: [SeasonEntry] = []
+    var currentSeasonID: String = ""
+    var onSeason: (SeasonEntry) -> Void = { _ in }
     let onSelect: (Int) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var descending = false
@@ -36,6 +70,9 @@ struct EpisodeSheet: View {
             }
             .pickerStyle(.segmented)
             .tint(Palette.amber)
+            if seasons.count >= 2 {
+                SeasonStrip(seasons: seasons, currentID: currentSeasonID, onSelect: onSeason)
+            }
 
             ScrollViewReader { proxy in
                 ScrollView {

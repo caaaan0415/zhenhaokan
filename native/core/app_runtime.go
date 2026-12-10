@@ -485,6 +485,8 @@ func nativeDispatch(input nativeInput) (any, error) {
 			return engine.moduleDetail(input.Drama)
 		}
 		return engine.nativeDetail(ctx, input.Drama)
+	case "seasons":
+		return engine.nativeSeasons(ctx, input.Drama)
 	case "metadata":
 		return engine.nativeMetadata(ctx, input.Drama)
 	case "resolve", "fallback":
@@ -775,6 +777,35 @@ func (engine *nativeEngine) nativeDetail(ctx context.Context, drama nativeDrama)
 		warning = err.Error()
 	}
 	return map[string]any{"drama": drama, "chapters": chapters, "warning": warning}, nil
+}
+
+func (engine *nativeEngine) nativeSeasons(ctx context.Context, drama nativeDrama) (any, error) {
+	empty := map[string]any{"items": []any{}}
+	source, sourceID, valid := splitProviderDramaID(drama.ID)
+	if !valid || source != sourceHongguo || engine.downloader == nil {
+		return empty, nil
+	}
+	picks, err := engine.downloader.hongguoSeasonRoster(ctx, sourceID, drama.Title)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]map[string]any, 0, len(picks))
+	for _, pick := range picks {
+		normalized := nativeNormalize(pick.drama)
+		if normalized.ID == "" {
+			continue
+		}
+		items = append(items, map[string]any{
+			"number":   pick.number,
+			"unit":     pick.unit,
+			"playable": pick.playable,
+			"drama":    normalized,
+		})
+	}
+	if len(items) < 2 {
+		return empty, nil
+	}
+	return map[string]any{"items": items}, nil
 }
 
 func (engine *nativeEngine) nativeResolve(ctx context.Context, input nativeInput) (nativePlan, error) {

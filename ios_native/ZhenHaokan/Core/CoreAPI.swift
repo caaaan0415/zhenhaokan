@@ -87,6 +87,14 @@ final class CoreAPI: @unchecked Sendable {
         return try DramaDetail.decode(data)
     }
 
+    func seasons(_ drama: Drama) async throws -> [SeasonEntry] {
+        let data = try await client.request([
+            "action": .string("seasons"),
+            "drama": .object(drama.payload),
+        ], timeout: 12)
+        return (data["items"]?.array ?? []).compactMap(SeasonEntry.decode)
+    }
+
     func resolve(_ drama: Drama, episode: Episode, quality: Int = 0) async throws -> PlaybackPlan {
         let sequence = nextPlayback()
         let data = try await client.request([

@@ -193,6 +193,75 @@ func (series *hongguoSearchSeries) nextQuery(attempted map[string]bool) string {
 	return ""
 }
 
+type seasonPick struct {
+	number   int
+	unit     string
+	playable bool
+	drama    Drama
+}
+
+func hongguoSeasonPicks(current Drama, found []Drama) []seasonPick {
+	title := strings.TrimSpace(current.DisplayTitle())
+	base, number, unit, _ := hongguoSearchSeason(title)
+	if number == 0 {
+		base = strings.TrimSpace(title)
+		if base == "" || base == "短剧" {
+			return nil
+		}
+		key := hongguoSearchText(base)
+		ji, bu := 0, 0
+		for _, drama := range found {
+			itemBase, itemNumber, itemUnit, _ := hongguoSearchSeason(drama.DisplayTitle())
+			if itemNumber == 0 || hongguoSearchText(itemBase) != key {
+				continue
+			}
+			switch itemUnit {
+			case "季":
+				ji++
+			case "部":
+				bu++
+			}
+		}
+		if ji == 0 && bu == 0 {
+			return nil
+		}
+		if bu > ji {
+			unit = "部"
+		} else {
+			unit = "季"
+		}
+		number = 1
+	}
+	key := hongguoSearchText(base)
+	if key == "" {
+		return nil
+	}
+	byNumber := map[int]Drama{number: current}
+	for _, drama := range found {
+		itemBase, itemNumber, itemUnit, _ := hongguoSearchSeason(drama.DisplayTitle())
+		if itemNumber == 0 || itemUnit != unit || hongguoSearchText(itemBase) != key || drama.ID == "" {
+			continue
+		}
+		if existing, ok := byNumber[itemNumber]; ok && existing.ID == current.ID {
+			continue
+		}
+		byNumber[itemNumber] = drama
+	}
+	if len(byNumber) < 2 {
+		return nil
+	}
+	numbers := make([]int, 0, len(byNumber))
+	for value := range byNumber {
+		numbers = append(numbers, value)
+	}
+	sort.Ints(numbers)
+	picks := make([]seasonPick, 0, len(numbers))
+	for _, value := range numbers {
+		picks = append(picks, seasonPick{number: value, unit: unit, drama: byNumber[value]})
+	}
+	return picks
+}
+
 func (downloader *Downloader) completeHongguoSearchSeasons(ctx context.Context, keyword string, entry *hongguoSearchEntry) bool {
 	groups := hongguoSearchSeriesGroups(keyword, entry.Dramas)
 	if len(groups) == 0 {
