@@ -86,6 +86,7 @@ final class PlayerModel {
     private var preloadTask: Task<Void, Never>?
     private var preloaded: PreparedEpisode?
     private var seasonsLoadedFor = ""
+    private var seasonsFetchID = ""
     private var interruptionObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
     private var wasPlayingBeforeInterruption = false
@@ -295,6 +296,7 @@ final class PlayerModel {
         case .playing:
             backgroundResumeKick = false
             if state != .failed { state = .playing }
+            Task { await loadSeasonsIfNeeded() }
         case .waitingToPlayAtSpecifiedRate:
             if state != .failed { state = .buffering }
         case .paused:
@@ -430,9 +432,6 @@ final class PlayerModel {
             startLoadWatchdog()
             persist(force: true)
             schedulePreload(quality: requestedQuality)
-            Task { [weak self] in
-                await self?.loadSeasonsIfNeeded()
-            }
             if danmakuOn {
                 danmakuTask?.cancel()
                 danmakuTask = Task { [weak self] in
@@ -878,9 +877,10 @@ final class PlayerModel {
     private func loadSeasonsIfNeeded() async {
         let id = drama.id
         guard !id.isEmpty, !closed else { return }
-        if seasons.contains(where: { $0.drama.id == id }) || seasonsLoadedFor == id {
+        if seasons.contains(where: { $0.drama.id == id }) || seasonsLoadedFor == id || seasonsFetchID == id {
             return
         }
+        seasonsFetchID = id
         let requested = drama
         guard let items = try? await app.api.seasons(requested) else { return }
         guard !closed, drama.id == id else { return }
@@ -913,6 +913,7 @@ final class PlayerModel {
             episodes = []
             seasons = []
             seasonsLoadedFor = ""
+            seasonsFetchID = ""
             app.toast.show("已切换到\(group.title)", style: .success)
             await loadEpisode(number, position: resume)
         } catch {

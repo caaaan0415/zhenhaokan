@@ -502,7 +502,7 @@ func (downloader *Downloader) hongguoAppRequest(ctx context.Context, method, pat
 			} else if strings.HasPrefix(path, "/reading/bookapi/bookmall/") {
 				lastErr = errors.New("红果书城接口返回空包")
 			} else if path == hongguoPlanPath {
-				lastErr = errors.New("红果系列接口返回空包")
+				return nil, errors.New("红果系列接口返回空包")
 			} else {
 				lastErr = errors.New("红果播放接口已对第三方收紧，此端点不再对当前签名开放")
 			}
