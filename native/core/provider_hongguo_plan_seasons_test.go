@@ -18,6 +18,15 @@ func decodeHongguoPlanFixture(t *testing.T, raw string) map[string]any {
 	return payload
 }
 
+func TestHongguoPlanPathStaysOutOfPlaybackDeviceRotation(t *testing.T) {
+	if hongguoRequestUsesRegisteredDevice(hongguoPlanPath) {
+		t.Fatal("plan path joined playback device rotation")
+	}
+	if isHongguoPlaybackPath(hongguoPlanPath) {
+		t.Fatal("plan path is a playback path")
+	}
+}
+
 func TestHongguoPlanSeasonQuery(t *testing.T) {
 	query := hongguoPlanSeasonQuery("7621200213801176126", "single_col_same_ip_series")
 	for key, want := range map[string]string{

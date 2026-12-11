@@ -786,8 +786,8 @@ func (engine *nativeEngine) nativeSeasons(ctx context.Context, drama nativeDrama
 		return empty, nil
 	}
 	picks, err := engine.downloader.hongguoSeasonRoster(ctx, sourceID, drama.Title)
-	if err != nil {
-		return nil, err
+	if err != nil || len(picks) < 2 {
+		return empty, nil
 	}
 	items := make([]map[string]any, 0, len(picks))
 	for _, pick := range picks {

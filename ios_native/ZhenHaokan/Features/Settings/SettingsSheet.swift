@@ -11,18 +11,25 @@ struct SettingsSheet: View {
         return "\(version) (\(build))"
     }
 
-    private var donePlacement: ToolbarItemPlacement {
-        #if os(iOS)
-        .topBarTrailing
-        #else
-        .primaryAction
-        #endif
-    }
-
     var body: some View {
         @Bindable var app = app
         NavigationStack {
             List {
+                #if os(macOS)
+                Section("更新") {
+                    LabeledContent("当前版本", value: appVersion)
+                    Button {
+                        UpdateService.shared.checkManually()
+                    } label: {
+                        HStack {
+                            Label("检查更新", systemImage: "arrow.triangle.2.circlepath")
+                            Spacer()
+                            updateStatus
+                        }
+                    }
+                    .disabled(updateBusy)
+                }
+                #endif
                 Section("账号") {
                     Button {
                         app.accountSheet = true
@@ -103,11 +110,40 @@ struct SettingsSheet: View {
             .navigationTitle("设置")
             .inlineTitleChrome()
             .toolbar {
-                ToolbarItem(placement: donePlacement) {
-                    Button("完成") { dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("返回", systemImage: "chevron.backward") { dismiss() }
                 }
             }
         }
         .tint(Palette.amber)
     }
+
+    #if os(macOS)
+    private var updateBusy: Bool {
+        switch UpdateService.shared.state {
+        case .checking, .downloading:
+            return true
+        case .idle, .failed:
+            return false
+        }
+    }
+
+    @ViewBuilder
+    private var updateStatus: some View {
+        switch UpdateService.shared.state {
+        case .checking:
+            ProgressView().controlSize(.small)
+        case .downloading(let progress):
+            Text("\(Int((progress * 100).rounded()))%")
+                .foregroundStyle(Palette.textSecondary)
+        case .failed(let message):
+            Text(message)
+                .font(Typography.badge)
+                .foregroundStyle(Palette.textSecondary)
+                .lineLimit(1)
+        case .idle:
+            EmptyView()
+        }
+    }
+    #endif
 }

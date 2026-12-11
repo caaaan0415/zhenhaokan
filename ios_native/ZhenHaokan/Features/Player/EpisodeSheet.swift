@@ -28,31 +28,26 @@ struct SeasonStrip: View {
             }
         }
         .scrollIndicators(.hidden)
+        .frame(height: 36)
     }
 }
 
 struct EpisodeSheet: View {
-    let episodes: [Episode]
-    let current: Int
-    var seasons: [SeasonEntry] = []
-    var currentSeasonID: String = ""
-    var onSeason: (SeasonEntry) -> Void = { _ in }
-    let onSelect: (Int) -> Void
-    @Environment(\.dismiss) private var dismiss
+    @Bindable var model: PlayerModel
     @State private var descending = false
 
     private var sorted: [Episode] {
-        descending ? episodes.reversed() : episodes
+        descending ? model.episodes.reversed() : model.episodes
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("选集 · 共 \(episodes.count) 集")
+                    Text("选集 · 共 \(model.episodes.count) 集")
                         .font(.system(.headline, weight: .bold))
                         .foregroundStyle(Palette.textPrimary)
-                    Text("第\(current)集")
+                    Text("第\(model.episodeNumber)集")
                         .font(Typography.caption)
                         .foregroundStyle(Palette.textSecondary)
                 }
@@ -64,35 +59,37 @@ struct EpisodeSheet: View {
                 .foregroundStyle(Palette.amber)
                 .buttonStyle(.plain)
             }
+            if model.seasons.count >= 2 {
+                SeasonStrip(seasons: model.seasons, currentID: model.drama.id) { entry in
+                    model.openSeason(entry, episode: 1)
+                }
+            }
             Picker("排序", selection: $descending) {
                 Text("正序").tag(false)
                 Text("倒序").tag(true)
             }
             .pickerStyle(.segmented)
             .tint(Palette.amber)
-            if seasons.count >= 2 {
-                SeasonStrip(seasons: seasons, currentID: currentSeasonID, onSelect: onSeason)
-            }
 
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
                         ForEach(sorted) { episode in
                             Button {
-                                onSelect(episode.number)
+                                model.selectEpisode(episode.number)
                             } label: {
                                 Text("\(episode.number)")
                                     .font(.system(.subheadline, weight: .semibold))
-                                    .foregroundStyle(episode.number == current ? Palette.amber : Palette.textPrimary)
+                                    .foregroundStyle(episode.number == model.episodeNumber ? Palette.amber : Palette.textPrimary)
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 42)
                                     .background(
                                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .fill(episode.number == current ? Palette.amber.opacity(0.22) : Color.white.opacity(0.06))
+                                            .fill(episode.number == model.episodeNumber ? Palette.amber.opacity(0.22) : Color.white.opacity(0.06))
                                     )
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .strokeBorder(episode.number == current ? Palette.amber.opacity(0.7) : Color.clear, lineWidth: 1)
+                                            .strokeBorder(episode.number == model.episodeNumber ? Palette.amber.opacity(0.7) : Color.clear, lineWidth: 1)
                                     )
                             }
                             .buttonStyle(.plain)
@@ -103,11 +100,12 @@ struct EpisodeSheet: View {
                 }
                 .scrollIndicators(.hidden)
                 .onAppear {
-                    proxy.scrollTo(current, anchor: .center)
+                    proxy.scrollTo(model.episodeNumber, anchor: .center)
                 }
             }
         }
         .padding(Metrics.pagePadding)
         .background(AppBackground())
+        .task(id: model.drama.id) { await model.loadSeasonsIfNeeded() }
     }
 }

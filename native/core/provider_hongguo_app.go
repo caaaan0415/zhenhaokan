@@ -294,7 +294,7 @@ func hongguoEmptyPlaybackHint(path string) error {
 }
 
 func hongguoRequestUsesRegisteredDevice(path string) bool {
-	return path == "/novel/player/video_detail/v1/" || path == "/novel/player/video_model/v1/" || path == hongguoPlaybackPath || path == hongguoPlaybackMultiPath || path == hongguoPlaybackDefaultPath || path == hongguoSearchTabPath || path == "/reading/distribution/category/landpage/v1/" || path == hongguoPersonalPath || path == hongguoBookmallCellPath || path == hongguoPlanPath
+	return path == "/novel/player/video_detail/v1/" || path == "/novel/player/video_model/v1/" || path == hongguoPlaybackPath || path == hongguoPlaybackMultiPath || path == hongguoPlaybackDefaultPath || path == hongguoSearchTabPath || path == "/reading/distribution/category/landpage/v1/" || path == hongguoPersonalPath || path == hongguoBookmallCellPath
 }
 
 func (downloader *Downloader) hongguoAppRequest(ctx context.Context, method, path string, extra url.Values, payload any) (map[string]any, error) {
@@ -501,8 +501,6 @@ func (downloader *Downloader) hongguoAppRequest(ctx context.Context, method, pat
 				lastErr = errors.New("红果推荐接口返回空包")
 			} else if strings.HasPrefix(path, "/reading/bookapi/bookmall/") {
 				lastErr = errors.New("红果书城接口返回空包")
-			} else if path == hongguoPlanPath {
-				return nil, errors.New("红果系列接口返回空包")
 			} else {
 				lastErr = errors.New("红果播放接口已对第三方收紧，此端点不再对当前签名开放")
 			}

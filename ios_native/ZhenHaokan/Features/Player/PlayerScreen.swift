@@ -74,6 +74,7 @@ private struct PlayerContentView: View {
                 fillLayout
             }
         }
+        .task(id: model.drama.id) { await model.loadSeasonsIfNeeded() }
         .background(Color.black)
         .background {
             #if os(iOS)
@@ -84,15 +85,7 @@ private struct PlayerContentView: View {
             #endif
         }
         .sheet(isPresented: $model.showEpisodes) {
-            EpisodeSheet(
-                episodes: model.episodes,
-                current: model.episodeNumber,
-                seasons: model.seasons,
-                currentSeasonID: model.drama.id,
-                onSeason: { model.openSeason($0, episode: 1) }
-            ) { number in
-                model.selectEpisode(number)
-            }
+            EpisodeSheet(model: model)
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
             .presentationBackground(.regularMaterial)
@@ -145,13 +138,13 @@ private struct PlayerContentView: View {
 
     private func proppedLayout(_ division: FoldState.Region) -> some View {
         GeometryReader { proxy in
-            let hinge = min(max(division.frame.height, 1), 28)
-            let lowerMin: CGFloat = 236
+            let hinge = min(max(division.frame.height, 1), proxy.size.height * 0.22)
+            let lowerMin: CGFloat = 188
             let topLimit = max(proxy.size.height - hinge - lowerMin, 80)
             let top = min(max(division.frame.minY, 80), topLimit)
             VStack(spacing: 0) {
                 ZStack(alignment: .top) {
-                    videoPane(fill: true, gravity: .resizeAspectFill)
+                    videoPane(fill: true)
                     danmakuLayer(topInset: 52, bottomInset: 6)
                     topBar
                         .safeAreaPadding(.top, 4)
@@ -164,8 +157,9 @@ private struct PlayerContentView: View {
                     .frame(height: hinge)
                     .accessibilityHidden(true)
                 deckControls
-                    .safeAreaPadding(.bottom, 6)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.top, max(division.margins.bottom, 12))
+                    .safeAreaPadding(.bottom, 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .background(Palette.background)
             }
         }
@@ -188,8 +182,6 @@ private struct PlayerContentView: View {
             items: model.danmakuItems,
             position: model.position,
             enabled: model.danmakuSupported,
-            rate: model.rate,
-            playing: model.state == .playing,
             topInset: topInset,
             bottomInset: bottomInset
         )
@@ -329,14 +321,13 @@ private struct PlayerContentView: View {
         .padding(.vertical, 2)
     }
 
-    private func videoPane(fill: Bool, gravity: AVLayerVideoGravity? = nil) -> some View {
-        let resolved = gravity ?? model.aspect.gravity
-        return Group {
+    private func videoPane(fill: Bool) -> some View {
+        Group {
             if fill {
-                videoContent(gravity: resolved)
+                videoContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                videoContent(gravity: resolved)
+                videoContent
                     .aspectRatio(16.0 / 9.0, contentMode: .fit)
                     .frame(maxWidth: .infinity)
             }
@@ -344,10 +335,10 @@ private struct PlayerContentView: View {
         .clipped()
     }
 
-    private func videoContent(gravity: AVLayerVideoGravity) -> some View {
+    private var videoContent: some View {
         ZStack {
             Color.black
-            PlayerSurface(player: model.player, gravity: gravity) { layer in
+            PlayerSurface(player: model.player, gravity: model.aspect.gravity) { layer in
                 pip.attach(layer: layer)
             }
             gestureLayer
@@ -457,48 +448,23 @@ private struct PlayerContentView: View {
     }
 
     private var deckControls: some View {
-        GeometryReader { proxy in
-            let meter = min(156, max(92, proxy.size.height * 0.42))
-            VStack(spacing: 0) {
-                Spacer(minLength: 6)
-                HStack(alignment: .center, spacing: 6) {
-                    DeckMeter(systemImage: "sun.max.fill", label: "亮度", value: model.brightness, length: meter) {
-                        model.setBrightness($0)
-                    }
-                    Spacer(minLength: 0)
-                    DeckTransport(
-                        state: model.state,
-                        canPrevious: model.canGoPrevious,
-                        canNext: model.canGoNext,
-                        onPrevious: { model.previous() },
-                        onNext: { model.next() },
-                        onBack10: { model.skip(-10) },
-                        onForward10: { model.skip(10) },
-                        onToggle: { model.togglePlayPause() }
-                    )
-                    Spacer(minLength: 0)
-                    DeckMeter(
-                        systemImage: model.volume > 0.01 ? "speaker.wave.2.fill" : "speaker.slash.fill",
-                        label: "音量",
-                        value: model.volume,
-                        length: meter
-                    ) {
-                        model.setVolume($0)
-                    }
-                }
-                .padding(.horizontal, 8)
-                Spacer(minLength: 8)
-                pillRow
-                    .padding(.horizontal, Metrics.pagePadding)
-                    .padding(.bottom, 8)
-                PlayerScrubber(position: model.position, duration: model.duration, inlineTimes: true) { value in
-                    model.seek(to: value)
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 2)
+        VStack(spacing: 16) {
+            PlayerScrubber(position: model.position, duration: model.duration) { value in
+                model.seek(to: value)
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
+            TransportControls(
+                state: model.state,
+                canPrevious: model.canGoPrevious,
+                canNext: model.canGoNext,
+                onPrevious: { model.previous() },
+                onNext: { model.next() },
+                onBack10: { model.skip(-10) },
+                onForward10: { model.skip(10) },
+                onToggle: { model.togglePlayPause() }
+            )
+            pillRow
         }
+        .padding(.horizontal, Metrics.pagePadding)
     }
 
     private var pillRow: some View {
@@ -541,8 +507,8 @@ private struct PlayerContentView: View {
                     .foregroundStyle(Palette.amber)
             }
             if model.seasons.count >= 2 {
-                SeasonStrip(seasons: model.seasons, currentID: model.drama.id) { season in
-                    model.openSeason(season, episode: 1)
+                SeasonStrip(seasons: model.seasons, currentID: model.drama.id) { entry in
+                    model.openSeason(entry, episode: 1)
                 }
             }
             ScrollView {

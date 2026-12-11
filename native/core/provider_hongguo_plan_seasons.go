@@ -1,9 +1,12 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -12,6 +15,13 @@ import (
 )
 
 const hongguoPlanPath = "/reading/bookapi/plan/v"
+
+type seasonPick struct {
+	number   int
+	unit     string
+	playable bool
+	drama    Drama
+}
 
 var (
 	errHongguoPlanSeasons        = errors.New("红果系列剧响应无效")
@@ -258,11 +268,66 @@ func sortSeasonPicks(picks []seasonPick) {
 }
 
 func (downloader *Downloader) fetchHongguoPlanSeasonRows(ctx context.Context, seriesID, from string) ([]hongguoPlanRow, error) {
-	payload, err := downloader.hongguoAppRequest(ctx, http.MethodGet, hongguoPlanPath, hongguoPlanSeasonQuery(seriesID, from), nil)
+	payload, err := downloader.hongguoPlanSeasonRequest(ctx, hongguoPlanSeasonQuery(seriesID, from))
 	if err != nil {
 		return nil, err
 	}
 	return parseHongguoPlanSeasonRows(payload)
+}
+
+func (downloader *Downloader) hongguoPlanSeasonRequest(ctx context.Context, query url.Values) (map[string]any, error) {
+	client := downloader.hongguoClient()
+	deviceID, installID, ready := client.device()
+	if !ready || deviceID == "" || installID == "" {
+		return nil, errors.New("红果系列列表暂不可用")
+	}
+	values := hongguoAppQuery(deviceID, installID)
+	for key, items := range query {
+		values[key] = append([]string(nil), items...)
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(hongguoAppBaseURL, "/")+hongguoPlanPath, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("User-Agent", hongguoAppUserAgent)
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("X-XS-From-Web", "0")
+	request.Header.Set("Sdk-Version", "2")
+	response, err := downloader.doPreparedCatalogRequest(request, 8*time.Second, func(prepared *http.Request) {
+		now := time.Now()
+		values.Set("_rticket", strconv.FormatInt(now.UnixMilli(), 10))
+		raw := values.Encode() + "&ts=" + strconv.FormatUint(uint64(now.Unix()), 10)
+		prepared.URL.RawQuery = raw
+		signHongguoRegisteredRequest(prepared, nil, now)
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	content, readErr := io.ReadAll(io.LimitReader(response.Body, providerMaxBodyBytes+1))
+	if readErr != nil {
+		return nil, readErr
+	}
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("红果系列接口 HTTP %d", response.StatusCode)
+	}
+	if len(content) == 0 {
+		return nil, errors.New("红果系列接口返回空包")
+	}
+	if len(content) > providerMaxBodyBytes {
+		return nil, errors.New("红果系列接口未返回有效数据")
+	}
+	var result map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(content))
+	decoder.UseNumber()
+	if err := decoder.Decode(&result); err != nil || result == nil {
+		return nil, errors.New("红果系列接口返回格式异常")
+	}
+	code := firstNonEmpty(mapString(result, "code", "Code", "status_code"), mapString(nestedMap(result, "BaseResp"), "StatusCode"))
+	if code != "" && code != "0" {
+		return nil, fmt.Errorf("红果系列接口暂不可用（%s）", truncate(code, 20))
+	}
+	return result, nil
 }
 
 func (downloader *Downloader) hongguoSeasonRoster(ctx context.Context, seriesID, title string) ([]seasonPick, error) {

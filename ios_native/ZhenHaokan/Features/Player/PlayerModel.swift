@@ -53,7 +53,6 @@ final class PlayerModel {
     var showPicture = false
     var aspect: VideoAspect = .fit
     var brightness: Double = 0.5
-    var volume: Double = 1
     var isPiPActive = false
     var isFullscreen = false
     var loadingMessage = ""
@@ -127,8 +126,17 @@ final class PlayerModel {
         return seasons.first { $0.playable && $0.unit == current.unit && $0.number == current.number - 1 }
     }
 
-    var canGoNext: Bool { episodeNumber < episodes.count || nextSeason != nil }
-    var canGoPrevious: Bool { episodeNumber > 1 || previousSeason != nil }
+    var canGoNext: Bool {
+        if episodeNumber < episodes.count { return true }
+        if seasonsLoadedFor == drama.id { return nextSeason != nil }
+        return drama.source == "hongguo"
+    }
+
+    var canGoPrevious: Bool {
+        if episodeNumber > 1 { return true }
+        if seasonsLoadedFor == drama.id { return previousSeason != nil }
+        return drama.source == "hongguo"
+    }
 
     var qualityLabel: String {
         switch quality {
@@ -286,7 +294,7 @@ final class PlayerModel {
             }
         }
         player.seek(to: .zero)
-        player.volume = Float(volume)
+        player.volume = 1
         player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
     }
 
@@ -296,7 +304,6 @@ final class PlayerModel {
         case .playing:
             backgroundResumeKick = false
             if state != .failed { state = .playing }
-            Task { await loadSeasonsIfNeeded() }
         case .waitingToPlayAtSpecifiedRate:
             if state != .failed { state = .buffering }
         case .paused:
@@ -357,7 +364,6 @@ final class PlayerModel {
             }
             guard let detail else { throw CoreFailure("剧集详情不可用") }
             episodes = detail.episodes
-            drama = drama.merged(with: detail.drama)
             guard !episodes.isEmpty else { throw CoreFailure("这部剧还没有可播放的剧集") }
             let target = min(max(number, 1), episodes.count)
             guard let episode = episodes.first(where: { $0.number == target }) else {
@@ -652,7 +658,14 @@ final class PlayerModel {
         persist(force: true)
         reportProgress()
         if autoNext, episodeNumber < episodes.count {
-            advance()
+            let nextNumber = episodeNumber + 1
+            if let prepared = takePrepared(episode: nextNumber) {
+                playPrepared(prepared)
+            } else {
+                Task {
+                    await loadEpisode(nextNumber, position: 0)
+                }
+            }
             return
         }
         if autoNext {
@@ -664,17 +677,23 @@ final class PlayerModel {
         controlsVisible = true
     }
 
-    private func continueAcrossSeason() async {
-        if currentSeason == nil {
-            await loadSeasonsIfNeeded()
-        }
-        guard !closed, autoNext, canGoNext else {
-            wantsPlayback = false
-            state = .ended
-            controlsVisible = true
+    private func continueAcrossSeason(manual: Bool = false) async {
+        await loadSeasonsIfNeeded()
+        guard !closed, manual || autoNext, let season = nextSeason else {
+            if !manual {
+                wantsPlayback = false
+                state = .ended
+                controlsVisible = true
+            }
             return
         }
-        advance()
+        await switchToSeason(season, episode: 1)
+    }
+
+    private func retreatAcrossSeason() async {
+        await loadSeasonsIfNeeded()
+        guard !closed, let season = previousSeason else { return }
+        await switchToSeason(season, episode: .max)
     }
 
     private func takePrepared(episode number: Int) -> PreparedEpisode? {
@@ -821,72 +840,75 @@ final class PlayerModel {
         #endif
     }
 
-    func setVolume(_ value: Double) {
-        volume = min(max(value, 0), 1)
-        player.volume = Float(volume)
-    }
-
     func next() {
-        advance()
+        guard canGoNext else { return }
+        if episodeNumber < episodes.count {
+            Task { await loadEpisode(episodeNumber + 1, position: 0) }
+            return
+        }
+        Task { await continueAcrossSeason(manual: true) }
     }
 
     func previous() {
-        retreat()
-    }
-
-    func advance() {
-        guard canGoNext else { return }
-        if episodeNumber < episodes.count {
-            let nextNumber = episodeNumber + 1
-            if let prepared = takePrepared(episode: nextNumber) {
-                playPrepared(prepared)
-            } else {
-                Task { await loadEpisode(nextNumber, position: 0) }
-            }
-        } else if let season = nextSeason {
-            openSeason(season, episode: 1)
-        }
-    }
-
-    func retreat() {
         guard canGoPrevious else { return }
         if episodeNumber > 1 {
             Task { await loadEpisode(episodeNumber - 1, position: 0) }
-        } else if let season = previousSeason {
-            openSeason(season, episode: .max)
+            return
         }
+        Task { await retreatAcrossSeason() }
     }
 
     func openSeason(_ entry: SeasonEntry, episode number: Int) {
+        guard entry.playable, entry.drama.id != drama.id else { return }
+        showEpisodes = false
+        Task { await switchToSeason(entry, episode: number) }
+    }
+
+    func loadSeasonsIfNeeded() async {
+        let id = drama.id
+        guard drama.source == "hongguo", !id.isEmpty, !closed else { return }
+        if seasons.contains(where: { $0.drama.id == id }) || seasonsLoadedFor == id || seasonsFetchID == id {
+            return
+        }
+        seasonsFetchID = id
+        while state == .loading || state == .buffering {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            if Task.isCancelled || closed || drama.id != id {
+                if seasonsFetchID == id { seasonsFetchID = "" }
+                return
+            }
+        }
+        if closed || drama.id != id {
+            if seasonsFetchID == id { seasonsFetchID = "" }
+            return
+        }
+        let requested = drama
+        let items = (try? await app.api.seasons(requested)) ?? []
+        guard !closed, drama.id == id else { return }
+        seasonsFetchID = ""
+        guard items.contains(where: { $0.drama.id == id }) else { return }
+        seasonsLoadedFor = id
+        seasons = items.sorted { $0.number < $1.number }
+    }
+
+    private func switchToSeason(_ entry: SeasonEntry, episode number: Int) async {
         guard entry.playable, entry.drama.id != drama.id else { return }
         showEpisodes = false
         preloadTask?.cancel()
         if let old = preloaded, !old.plan.session.isEmpty {
             let session = old.plan.session
             preloaded = nil
-            Task { await app.api.release(session) }
+            await app.api.release(session)
         } else {
             preloaded = nil
         }
         detail = nil
         episodes = []
         drama = entry.drama
-        Task { await loadEpisode(number, position: 0) }
-    }
-
-    private func loadSeasonsIfNeeded() async {
-        let id = drama.id
-        guard !id.isEmpty, !closed else { return }
-        if seasons.contains(where: { $0.drama.id == id }) || seasonsLoadedFor == id || seasonsFetchID == id {
-            return
+        if seasons.contains(where: { $0.drama.id == entry.drama.id }) {
+            seasonsLoadedFor = entry.drama.id
         }
-        seasonsFetchID = id
-        let requested = drama
-        guard let items = try? await app.api.seasons(requested) else { return }
-        guard !closed, drama.id == id else { return }
-        seasonsLoadedFor = id
-        guard items.contains(where: { $0.drama.id == id }) else { return }
-        seasons = items.sorted { $0.number < $1.number }
+        await loadEpisode(number, position: 0)
     }
 
     func selectEpisode(_ number: Int) {
