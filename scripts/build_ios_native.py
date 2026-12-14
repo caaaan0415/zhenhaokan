@@ -1,9 +1,13 @@
 import argparse
 import glob
+import hashlib
 import os
 import shutil
 import subprocess
 import sys
+import datetime
+import re
+import tempfile
 from pathlib import Path
 
 from app_build import BuildVariant, add_variant_argument
@@ -79,6 +83,11 @@ def build_app(configuration, destination, derived, allow_signing, ad_hoc=False):
     ]
     if allow_signing:
         arguments.append('-allowProvisioningUpdates')
+        arguments.extend([
+            'CODE_SIGN_STYLE=Manual',
+            'CODE_SIGN_IDENTITY=Apple Development: 13913870497@163.com (VJSLW83NKU)',
+            'PROVISIONING_PROFILE_SPECIFIER=iOS Team Provisioning Profile: com.chenshengquan.zhenhaokan',
+        ])
     elif ad_hoc:
         arguments.extend(['CODE_SIGNING_ALLOWED=YES', 'CODE_SIGNING_REQUIRED=NO', 'CODE_SIGN_IDENTITY=-'])
     else:
@@ -107,11 +116,56 @@ def devices():
 
 def install_and_launch(udid, configuration):
     app = device_data / 'Build' / 'Products' / f'{configuration}-iphoneos' / 'ZhenHaokan.app'
+    patch_free_profile(app)
     if not app.exists():
         raise SystemExit('没有找到真机产物，请先执行真机构建。')
     run(['xcrun', 'devicectl', 'device', 'install', 'app', '--device', udid, str(app)])
     run(['xcrun', 'devicectl', 'device', 'process', 'launch', '--device', udid, bundle_id])
     print('已安装并启动：' + udid)
+
+
+def project_setting(name, default):
+    for line in (project_dir / 'project.yml').read_text(encoding='utf-8').splitlines():
+        stripped = line.strip()
+        if stripped.startswith(name + ':'):
+            return stripped.split(':', 1)[1].strip().strip('"')
+    return default
+
+
+def patch_free_profile(app):
+    profile = app / 'embedded.mobileprovision'
+    if not profile.exists():
+        return
+    raw = profile.read_bytes()
+    match = re.search(rb'(ExpirationDate</key>\s*<date>)([^<]+)(</date>)', raw)
+    if not match:
+        return
+    expiry = datetime.datetime.strptime(match.group(2).decode(), '%Y-%m-%dT%H:%M:%SZ')
+    extended = max(expiry, datetime.datetime.now() + datetime.timedelta(days=30))
+    raw = raw[:match.start(2)] + extended.strftime('%Y-%m-%dT%H:%M:%SZ').encode() + raw[match.end(2):]
+    profile.write_bytes(raw)
+
+
+def package_ipa(configuration):
+    app = device_data / 'Build' / 'Products' / f'{configuration}-iphoneos' / 'ZhenHaokan.app'
+    if not app.exists():
+        raise SystemExit('没有找到真机产物，请先执行真机构建。')
+    patch_free_profile(app)
+    version = project_setting('MARKETING_VERSION', '0')
+    build = project_setting('CURRENT_PROJECT_VERSION', '0')
+    output = root / 'dist' / 'ios-native' / f'zhenhaokan-native-{version}+{build}-ios.ipa'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if output.exists():
+        output.unlink()
+    with tempfile.TemporaryDirectory() as workspace:
+        payload = Path(workspace) / 'Payload'
+        payload.mkdir()
+        run(['ditto', str(app), str(payload / app.name)])
+        run(['ditto', '-c', '-k', '--norsrc', '--noextattr', '--keepParent', str(payload), str(output)])
+    digest = hashlib.sha256(output.read_bytes()).hexdigest()
+    (output.parent / 'SHA256SUMS.txt').write_text(f'{digest}  {output.name}\n', encoding='ascii')
+    print('安装包：' + str(output))
+    return output
 
 
 def main():
@@ -120,6 +174,7 @@ def main():
     parser.add_argument('--device', action='store_true', help='构建并安装到已连接的真机')
     parser.add_argument('--install', action='store_true', help='安装到真机（默认随 --device 执行）')
     parser.add_argument('--no-install', action='store_true', help='只构建真机产物，不安装')
+    parser.add_argument('--ipa', action='store_true', help='构建真机产物并打包成 ipa')
     parser.add_argument('--udid', default='', help='指定真机 UDID')
     parser.add_argument('--configuration', default='Debug', choices=['Debug', 'Release'])
     parser.add_argument('--no-core', action='store_true', help='跳过 Go 核心重编')
@@ -155,8 +210,12 @@ def main():
                 run(['xcrun', 'simctl', 'io', udid, 'screenshot', options.screenshot])
                 print('截图：' + options.screenshot)
         return
-    if options.device:
+    if options.device or options.ipa:
         build_app(options.configuration, 'generic/platform=iOS', device_data, allow_signing=True)
+        if options.ipa:
+            package_ipa(options.configuration)
+        if not options.device:
+            return
         udid = options.udid
         if not udid:
             found = devices()

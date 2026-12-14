@@ -66,9 +66,6 @@ struct ChannelSwitcher: View {
             .accessibilityLabel("切换频道，当前\(app.currentChannel.title)")
         } else {
             label
-                .onTapGesture {
-                    app.toast.show("长按 3 秒或右键可解锁其他频道", style: .info)
-                }
                 .onLongPressGesture(minimumDuration: 3) {
                     app.showChannelPassword = true
                 }

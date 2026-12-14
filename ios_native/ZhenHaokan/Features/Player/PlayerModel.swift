@@ -48,6 +48,8 @@ final class PlayerModel {
     var danmakuItems: [DanmakuItem] = []
     var controlsVisible = true
     var seasons: [SeasonEntry] = []
+    var favorited = false
+    var favoriteBusy = false
     var showEpisodes = false
     var showSources = false
     var showPicture = false
@@ -56,11 +58,16 @@ final class PlayerModel {
     var isPiPActive = false
     var isFullscreen = false
     var loadingMessage = ""
+    var volume: Double = 1
+    var volumeHudVisible = false
 
     let player = AVPlayer()
 
     private var generation = 0
     private var loadTask: Task<Void, Never>?
+    private var volumeDragStart: Double?
+    private var volumeDragHeight: CGFloat = 1
+    private var volumeHudTask: Task<Void, Never>?
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var failObserver: NSObjectProtocol?
@@ -103,6 +110,7 @@ final class PlayerModel {
         self.quality = app.settings.quality
         self.autoNext = app.settings.autoNext
         self.danmakuOn = app.settings.danmaku
+        player.preventsDisplaySleepDuringVideoPlayback = true
     }
 
     var currentEpisode: Episode? {
@@ -294,7 +302,8 @@ final class PlayerModel {
             }
         }
         player.seek(to: .zero)
-        player.volume = 1
+        volume = min(max(app.settings.volume, 0), 1)
+        player.volume = Float(volume)
         player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
     }
 
@@ -766,6 +775,7 @@ final class PlayerModel {
             position: position,
             duration: duration
         )
+        app.touchLibrary()
     }
 
     func reportProgress() {
@@ -802,8 +812,11 @@ final class PlayerModel {
         let target = min(max(seconds, 0), duration > 0 ? duration : seconds)
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         position = target
-        danmakuPages.removeAll()
-        danmakuItems.removeAll()
+        let center = Int((target * 1000).rounded())
+        danmakuItems.removeAll { abs($0.timeMs - center) > 45_000 }
+        danmakuPages = danmakuPages.filter { _, page in
+            center >= page.startMs && center < page.nextMs
+        }
     }
 
     func skip(_ delta: Double) {
@@ -829,6 +842,43 @@ final class PlayerModel {
 
     func setAspect(_ value: VideoAspect) {
         aspect = value
+    }
+
+    func volumeDragMoved(_ translationY: CGFloat, height: CGFloat) {
+        if volumeDragStart == nil {
+            volumeDragHeight = max(height, 1)
+            volumeDragStart = volume
+            volumeHudVisible = true
+        }
+        guard let start = volumeDragStart else { return }
+        applyVolume(start - Double(translationY) / Double(volumeDragHeight) * 1.25)
+    }
+
+    func volumeDragEnded() {
+        volumeDragStart = nil
+        app.settings.volume = volume
+        scheduleVolumeHudHide()
+    }
+
+    func applyVolume(_ value: Double) {
+        volume = min(max(value, 0), 1)
+        player.volume = Float(volume)
+        volumeHudVisible = true
+        scheduleVolumeHudHide()
+    }
+
+    private func scheduleVolumeHudHide() {
+        volumeHudTask?.cancel()
+        volumeHudTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.volumeHudVisible = false
+        }
+    }
+
+    var pictureBrightness: Double {
+        get { app.settings.pictureBrightness }
+        set { app.settings.pictureBrightness = min(max(newValue, 0), 1) }
     }
 
     func setBrightness(_ value: Double) {
@@ -905,6 +955,7 @@ final class PlayerModel {
         detail = nil
         episodes = []
         drama = entry.drama
+        favorited = false
         if seasons.contains(where: { $0.drama.id == entry.drama.id }) {
             seasonsLoadedFor = entry.drama.id
         }
@@ -936,8 +987,28 @@ final class PlayerModel {
             seasons = []
             seasonsLoadedFor = ""
             seasonsFetchID = ""
+            favorited = false
             app.toast.show("已切换到\(group.title)", style: .success)
             await loadEpisode(number, position: resume)
+        } catch {
+            app.toast.show(error.localizedDescription, style: .error)
+        }
+    }
+
+    func toggleFavorite() async {
+        guard !favoriteBusy else { return }
+        guard drama.source == "hongguo" else {
+            app.toast.show("当前片源不支持收藏", style: .info)
+            return
+        }
+        guard app.requireLogin() else { return }
+        let adding = !favorited
+        favoriteBusy = true
+        defer { favoriteBusy = false }
+        do {
+            try await app.api.hongguoCommand(kind: "favorites", command: adding ? "add" : "remove", drama: drama)
+            favorited = adding
+            app.toast.show(adding ? "已收藏" : "已取消", style: .success)
         } catch {
             app.toast.show(error.localizedDescription, style: .error)
         }

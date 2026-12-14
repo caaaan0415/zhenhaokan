@@ -84,6 +84,11 @@ func TestHongguoDanmakuCacheAndConcurrentRequests(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
 	d := rankingTestDownloader(t, func(request *http.Request) (*http.Response, error) {
 		count := calls.Add(1)
+		if request.URL.Path == "/service/2/device_register/" {
+			response := rankingHTTPResponse(request, 200, `{"device_id_str":"3418850000000003","install_id_str":"3418850000000004","device_token":"token-3418850000000003"}`)
+			response.Header.Set("Set-Cookie", "ttreq=1$fixture")
+			return response, nil
+		}
 		if request.URL.Path == "/novel/player/video_detail/v1/" {
 			if request.Header.Get("X-Argus") == "" || request.Header.Get("X-Ladon") == "" {
 				t.Error("player request missing Argus/Ladon signature")

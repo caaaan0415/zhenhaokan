@@ -59,6 +59,23 @@ struct PictureSheet: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
+                    Text("画面亮度")
+                        .font(Typography.caption)
+                        .foregroundStyle(Palette.textSecondary)
+                    Spacer()
+                    Text("\(Int(model.pictureBrightness * 100))%")
+                        .font(Typography.badge)
+                        .foregroundStyle(Palette.textTertiary)
+                }
+                Slider(value: Binding(
+                    get: { model.pictureBrightness },
+                    set: { model.pictureBrightness = $0 }
+                ), in: 0...1)
+                .tint(Palette.amber)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
                     Text("屏幕亮度")
                         .font(Typography.caption)
                         .foregroundStyle(Palette.textSecondary)

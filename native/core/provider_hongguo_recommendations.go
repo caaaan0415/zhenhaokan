@@ -128,7 +128,7 @@ func (downloader *Downloader) fetchHongguoRecommendations(ctx context.Context, q
 	if len(rows) > 0 && validRows == 0 {
 		return hongguoRecommendationPage{}, errors.New("红果推荐未返回可识别的剧集")
 	}
-	if hasMore && (next <= query.Offset || next > 1_000_000 || len(page.Dramas) == 0) {
+	if hasMore && (next <= query.Offset || next > 1_000_000) {
 		return hongguoRecommendationPage{}, errors.New("红果推荐分页未前进，可重试或重新获取")
 	}
 	page.NextOffset, page.HasMore, page.SessionID = next, hasMore, firstNonEmpty(mapString(data, "session_id"), mapString(responseData, "session_id"))
@@ -355,7 +355,7 @@ func hongguoBookmallPage(result map[string]any, query hongguoRecommendationQuery
 		seen[id] = true
 		page.Dramas = append(page.Dramas, drama)
 	}
-	if len(page.Dramas) == 0 {
+	if len(page.Dramas) == 0 && len(rows) == 0 {
 		return page, errors.New("红果书城推荐没有返回剧集")
 	}
 	hasMore := hongguoBookmallMore(data)

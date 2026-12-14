@@ -266,6 +266,9 @@ func hongguoCatalogInitialized(state *hongguoCatalogState) bool {
 
 func hongguoCatalogHasMore(state *hongguoCatalogState) bool {
 	for _, genre := range hongguoAppGenres {
+		if genre.key == "recommend" {
+			continue
+		}
 		if state == nil || !state.Feeds[genre.key].Exhausted {
 			return true
 		}

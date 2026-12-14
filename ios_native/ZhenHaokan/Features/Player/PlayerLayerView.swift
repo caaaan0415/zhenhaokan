@@ -16,13 +16,16 @@ final class PlayerLayerUIView: PlayerLayerHostView {
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     #else
     private let playerLayerStorage = AVPlayerLayer()
+    private var frameObservers: [NSObjectProtocol] = []
+    private var placing = false
+    private var settleGeneration = 0
     var playerLayer: AVPlayerLayer { playerLayerStorage }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        playerLayerStorage.frame = bounds
-        playerLayerStorage.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        layer?.masksToBounds = true
+        playerLayerStorage.frame = CGRect(origin: .zero, size: bounds.size)
         layer?.addSublayer(playerLayerStorage)
     }
 
@@ -33,7 +36,79 @@ final class PlayerLayerUIView: PlayerLayerHostView {
 
     override func layout() {
         super.layout()
-        playerLayerStorage.frame = bounds
+        fillSuperviewWhenFullscreen()
+        placePlayerLayer()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        clearFrameObservers()
+        guard let window else { return }
+        let names: [Notification.Name] = [
+            NSWindow.didEnterFullScreenNotification,
+            NSWindow.didExitFullScreenNotification,
+            NSWindow.didResizeNotification,
+            NSWindow.didEndLiveResizeNotification,
+        ]
+        frameObservers = names.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                self?.fillSuperviewWhenFullscreen()
+                self?.placePlayerLayer()
+                self?.scheduleSettle()
+            }
+        }
+    }
+
+    func relayoutPicture() {
+        fillSuperviewWhenFullscreen()
+        placePlayerLayer()
+    }
+
+    private func clearFrameObservers() {
+        for observer in frameObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        frameObservers.removeAll()
+    }
+
+    private func scheduleSettle() {
+        settleGeneration += 1
+        let generation = settleGeneration
+        for delay in [0.35, 0.7] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, self.settleGeneration == generation else { return }
+                self.fillSuperviewWhenFullscreen()
+                self.placePlayerLayer()
+            }
+        }
+    }
+
+    private func fillSuperviewWhenFullscreen() {
+        guard !placing else { return }
+        guard window?.styleMask.contains(.fullScreen) == true, let superview else { return }
+        let target = superview.bounds
+        guard rectMismatch(frame, target, tolerance: 1) else { return }
+        placing = true
+        frame = target
+        placing = false
+    }
+
+    private func placePlayerLayer() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if !placing, bounds.origin != .zero {
+            placing = true
+            setBoundsOrigin(.zero)
+            placing = false
+        }
+        playerLayerStorage.frame = CGRect(origin: .zero, size: bounds.size)
+        CATransaction.commit()
+    }
+
+    isolated deinit {
+        for observer in frameObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
     #endif
 }
@@ -41,9 +116,10 @@ final class PlayerLayerUIView: PlayerLayerHostView {
 struct PlayerLayerView: View {
     let player: AVPlayer
     var gravity: AVLayerVideoGravity = .resizeAspect
+    var brightness: Double = 0.5
 
     var body: some View {
-        PlayerSurface(player: player, gravity: gravity)
+        PlayerSurface(player: player, gravity: gravity, brightness: brightness)
     }
 }
 

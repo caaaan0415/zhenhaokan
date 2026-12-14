@@ -55,10 +55,23 @@ func (engine *nativeEngine) nativeRecommendations(ctx context.Context, input nat
 	if !input.Force && !found && len(cached.Items) > 0 {
 		return cached, nil
 	}
-	if input.Force || !found {
-		state = nativeRecommendationState{Query: hongguoRecommendationQuery{Genre: genre}, HasMore: true}
+	state = continueRecommendation(state, found, input.Force, genre)
+	query := state.Query
+	var page hongguoRecommendationPage
+	for hop := 0; hop < 4; hop++ {
+		page, err = engine.downloader.fetchHongguoRecommendations(ctx, query)
+		if err != nil || len(page.Dramas) > 0 || !page.HasMore {
+			break
+		}
+		if page.NextOffset <= query.Offset {
+			err = errors.New("红果推荐分页未前进，可重试或重新获取")
+			break
+		}
+		query.Offset = page.NextOffset
+		if page.SessionID != "" {
+			query.SessionID = page.SessionID
+		}
 	}
-	page, err := engine.downloader.fetchHongguoRecommendations(ctx, state.Query)
 	if err != nil {
 		if len(cached.Items) == 0 || errors.Is(err, context.Canceled) {
 			return nativeCatalogResult{}, err
@@ -80,9 +93,12 @@ func (engine *nativeEngine) nativeRecommendations(ctx context.Context, input nat
 	if input.Force {
 		previous = nil
 	}
-	seen := make(map[string]bool, len(previous))
+	seen := make(map[string]bool, len(previous)+len(state.Query.Seen))
 	for _, drama := range previous {
 		seen[drama.ID] = true
+	}
+	for _, id := range state.Query.Seen {
+		seen[id] = true
 	}
 	fresh := make([]nativeDrama, 0, len(page.Dramas))
 	known := make(map[string]nativeDrama, len(engine.catalogs[sourceHongguo]))
@@ -99,18 +115,28 @@ func (engine *nativeEngine) nativeRecommendations(ctx context.Context, input nat
 			fresh = append(fresh, item)
 		}
 	}
-	if len(fresh) == 0 && page.HasMore {
-		return nativeCatalogResult{}, errors.New("暂时没有新的推荐，已保留上次位置；可重试或刷新推荐")
-	}
-	items := mergeNativeCatalog(previous, fresh)
-	identifiers := make([]string, 0, min(540, len(items)))
-	for _, drama := range items[max(0, len(items)-540):] {
-		identifiers = append(identifiers, drama.ID)
-	}
 	session := page.SessionID
+	if session == "" {
+		session = query.SessionID
+	}
 	if session == "" {
 		session = state.Query.SessionID
 	}
+	if len(fresh) == 0 {
+		offset := page.NextOffset
+		if offset < query.Offset {
+			offset = query.Offset
+		}
+		state.Query = hongguoRecommendationQuery{Genre: genre, Offset: offset, SessionID: session, Seen: state.Query.Seen}
+		state.HasMore = page.HasMore
+		engine.recommendations[genre] = state
+		if err := engine.writeCatalogDiskLocked(); err != nil {
+			return nativeCatalogResult{}, err
+		}
+		return nativeCatalogResult{}, errors.New("暂时没有新的推荐，请稍后再试")
+	}
+	items := mergeNativeCatalog(previous, fresh)
+	identifiers := recommendationSeenIDs(state.Query.Seen, fresh)
 	state.Query = hongguoRecommendationQuery{Genre: genre, Offset: page.NextOffset, SessionID: session, Seen: identifiers}
 	state.Page++
 	state.HasMore = page.HasMore
@@ -124,4 +150,43 @@ func (engine *nativeEngine) nativeRecommendations(ctx context.Context, input nat
 		result.Fresh, result.Warning, result.saveError = false, err.Error(), err
 	}
 	return result, nil
+}
+
+func continueRecommendation(state nativeRecommendationState, found, force bool, genre string) nativeRecommendationState {
+	if !found {
+		return nativeRecommendationState{Query: hongguoRecommendationQuery{Genre: genre}, HasMore: true}
+	}
+	if force && !state.HasMore {
+		return nativeRecommendationState{
+			Query:   hongguoRecommendationQuery{Genre: genre, Seen: append([]string{}, state.Query.Seen...)},
+			HasMore: true,
+		}
+	}
+	if state.Query.Genre == "" {
+		state.Query.Genre = genre
+	}
+	return state
+}
+
+func recommendationSeenIDs(prior []string, fresh []nativeDrama) []string {
+	identifiers := make([]string, 0, len(prior)+len(fresh))
+	seen := make(map[string]bool, len(prior)+len(fresh))
+	for _, id := range prior {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		identifiers = append(identifiers, id)
+	}
+	for _, drama := range fresh {
+		if drama.ID == "" || seen[drama.ID] {
+			continue
+		}
+		seen[drama.ID] = true
+		identifiers = append(identifiers, drama.ID)
+	}
+	if len(identifiers) > 540 {
+		identifiers = identifiers[len(identifiers)-540:]
+	}
+	return identifiers
 }

@@ -14,7 +14,11 @@ struct PlayerScreen: View {
 
     var body: some View {
         ZStack {
+            #if os(macOS)
+            Color.black.ignoresSafeArea(edges: (model?.isFullscreen ?? false) ? .all : [.horizontal, .bottom])
+            #else
             Color.black.ignoresSafeArea()
+            #endif
             if let model {
                 PlayerContentView(model: model, pip: pip) {
                     model.saveProgressNow()
@@ -59,6 +63,7 @@ private struct PlayerContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var hideTask: Task<Void, Never>?
     @State private var showDetail = false
+    @State private var episodesOpen = true
 
     private var isRegular: Bool { horizontalSize == .regular && verticalSize == .regular }
     private var isPortraitPhone: Bool { horizontalSize == .compact && verticalSize == .regular }
@@ -84,6 +89,20 @@ private struct PlayerContentView: View {
             .ignoresSafeArea()
             #endif
         }
+        #if os(macOS)
+        .background {
+            Button("返回", action: {
+                if model.isFullscreen {
+                    model.isFullscreen = false
+                } else {
+                    onClose()
+                }
+            })
+            .keyboardShortcut(.cancelAction)
+            .frame(width: 0, height: 0)
+            .opacity(0)
+        }
+        #endif
         .sheet(isPresented: $model.showEpisodes) {
             EpisodeSheet(model: model)
             .presentationDetents([.medium, .large])
@@ -112,6 +131,17 @@ private struct PlayerContentView: View {
             scheduleHide()
             applyStatusBar(model.isFullscreen)
         }
+        #if os(macOS)
+        .background {
+            MacPlaybackKeys(
+                enabled: !model.showEpisodes && !model.showSources && !model.showPicture && !showDetail,
+                onToggle: { model.togglePlayPause() },
+                onBack: { model.skip(-10) },
+                onForward: { model.skip(10) }
+            )
+            .allowsHitTesting(false)
+        }
+        #endif
         .onChange(of: model.isFullscreen) { _, hidden in
             applyStatusBar(hidden)
             model.app.playerFullscreen = hidden
@@ -119,9 +149,11 @@ private struct PlayerContentView: View {
             MacPlaybackChrome.sync(videoFullscreen: hidden)
             let desired = hidden
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(450))
-                guard model.isFullscreen == desired else { return }
-                MacPlaybackChrome.reapply(videoFullscreen: desired)
+                for _ in 0..<2 {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    guard model.isFullscreen == desired else { return }
+                    MacPlaybackChrome.reapply(videoFullscreen: desired)
+                }
             }
             #endif
         }
@@ -177,33 +209,38 @@ private struct PlayerContentView: View {
         }
     }
 
+    private var overlayDanmakuBottom: CGFloat {
+        model.controlsVisible ? 168 : 28
+    }
+
     private func danmakuLayer(topInset: CGFloat, bottomInset: CGFloat) -> some View {
         DanmakuOverlay(
             items: model.danmakuItems,
-            position: model.position,
+            player: model.player,
             enabled: model.danmakuSupported,
             topInset: topInset,
             bottomInset: bottomInset
         )
+        .clipped()
     }
 
     private var fillLayout: some View {
         ZStack {
             videoPane(fill: true)
-                .ignoresSafeArea()
+                .modifier(FillEdgeBleed(fullscreen: model.isFullscreen))
             LinearGradient(
                 stops: [
-                    .init(color: .black.opacity(0.6), location: 0),
-                    .init(color: .clear, location: 0.25),
-                    .init(color: .clear, location: 0.62),
-                    .init(color: .black.opacity(0.82), location: 1),
+                    .init(color: .black.opacity(0.78), location: 0),
+                    .init(color: .clear, location: 0.24),
+                    .init(color: .clear, location: 0.6),
+                    .init(color: .black.opacity(0.9), location: 1),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .ignoresSafeArea()
+            .modifier(FillEdgeBleed(fullscreen: model.isFullscreen))
             .allowsHitTesting(false)
-            danmakuLayer(topInset: 56, bottomInset: 8)
+            danmakuLayer(topInset: 56, bottomInset: overlayDanmakuBottom)
                 .safeAreaPadding(.top, 0)
             VStack(spacing: 0) {
                 if model.controlsVisible { topBar.transition(.opacity) }
@@ -233,7 +270,7 @@ private struct PlayerContentView: View {
                     endPoint: .bottom
                 )
                 .allowsHitTesting(false)
-                danmakuLayer(topInset: 56, bottomInset: 8)
+                danmakuLayer(topInset: 56, bottomInset: overlayDanmakuBottom)
                 VStack(spacing: 0) {
                     topBar
                     Spacer()
@@ -243,14 +280,62 @@ private struct PlayerContentView: View {
                 }
             }
             .frame(maxWidth: .infinity)
+            .clipped()
             if model.app.fold.gapWidth > 0, model.app.fold.splitsVertically {
                 Color.black.frame(width: model.app.fold.gapWidth)
             }
-            sidePanel
-                .frame(width: 330)
-                .background(Palette.background)
+            if episodesOpen {
+                sidePanel
+                    .frame(width: 330)
+                    .background(Palette.background)
+            } else {
+                episodeRail
+            }
         }
         .ignoresSafeArea(edges: .horizontal)
+    }
+
+    private var episodeRail: some View {
+        VStack(spacing: 14) {
+            Button {
+                withAnimation(Motion.soft) { episodesOpen = true }
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Palette.textPrimary)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("展开选集")
+            Text("选集")
+                .font(Typography.badge)
+                .foregroundStyle(Palette.textSecondary)
+            if model.drama.source == "hongguo" {
+                favoriteButton
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 16)
+        .frame(width: 52)
+        .frame(maxHeight: .infinity)
+        .background(Palette.background)
+    }
+
+    private var favoriteButton: some View {
+        Button {
+            Task { await model.toggleFavorite() }
+        } label: {
+            Image(systemName: model.favorited ? "bookmark.fill" : "bookmark")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(model.favorited ? Palette.amber : Palette.textPrimary)
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(Color.white.opacity(0.08)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(model.favoriteBusy)
+        .accessibilityLabel(model.favorited ? "取消收藏" : "收藏")
     }
 
     private var topBar: some View {
@@ -263,7 +348,6 @@ private struct PlayerContentView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .keyboardShortcut(.cancelAction)
             .accessibilityLabel("返回")
 
             VStack(alignment: .leading, spacing: 1) {
@@ -338,10 +422,28 @@ private struct PlayerContentView: View {
     private var videoContent: some View {
         ZStack {
             Color.black
-            PlayerSurface(player: model.player, gravity: model.aspect.gravity) { layer in
+            PlayerSurface(player: model.player, gravity: model.aspect.gravity, brightness: model.pictureBrightness) { layer in
                 pip.attach(layer: layer)
             }
             gestureLayer
+            if model.volumeHudVisible {
+                VStack(spacing: 8) {
+                    Image(systemName: model.volume <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(Palette.textPrimary)
+                    ProgressView(value: model.volume)
+                        .tint(Palette.amber)
+                        .frame(width: 160)
+                    Text("\(Int(model.volume * 100))%")
+                        .font(Typography.badge)
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
             if model.state == .loading || (model.state == .buffering && model.position < 0.5) {
                 VStack(spacing: 10) {
                     ProgressView()
@@ -380,6 +482,17 @@ private struct PlayerContentView: View {
                             }
                         }
                 )
+                #if os(iOS)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 12)
+                        .onChanged { value in
+                            model.volumeDragMoved(value.translation.height, height: proxy.size.height)
+                        }
+                        .onEnded { _ in
+                            model.volumeDragEnded()
+                        }
+                )
+                #endif
         }
     }
 
@@ -497,11 +610,26 @@ private struct PlayerContentView: View {
 
     private var sidePanel: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 6) {
                 Text("选集 · 共 \(model.episodes.count) 集")
                     .font(.system(.subheadline, weight: .bold))
                     .foregroundStyle(Palette.textPrimary)
-                Spacer()
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if model.drama.source == "hongguo" {
+                    favoriteButton
+                }
+                Button {
+                    withAnimation(Motion.soft) { episodesOpen = false }
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Palette.textPrimary)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("收起选集")
                 Text("第\(model.episodeNumber)集")
                     .font(Typography.badge)
                     .foregroundStyle(Palette.amber)
@@ -564,6 +692,13 @@ private struct PlayerContentView: View {
 
 
     private func toggleFullscreen() {
+        #if os(macOS)
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            model.isFullscreen.toggle()
+        }
+        #else
         withAnimation(Motion.soft) {
             model.isFullscreen.toggle()
         }
@@ -573,6 +708,7 @@ private struct PlayerContentView: View {
         } else {
             OrientationController.portrait()
         }
+        #endif
         #endif
         scheduleHide()
     }
@@ -630,6 +766,29 @@ private struct PlayerContentView: View {
     }
 }
 
+private struct FillEdgeBleed: ViewModifier {
+    let fullscreen: Bool
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        if fullscreen {
+            content
+        } else {
+            content.ignoresSafeArea(edges: [.horizontal, .bottom])
+        }
+        #else
+        content.ignoresSafeArea()
+        #endif
+    }
+}
+
+func rectMismatch(_ current: CGRect, _ target: CGRect, tolerance: CGFloat = 1) -> Bool {
+    abs(current.origin.x - target.origin.x) > tolerance
+        || abs(current.origin.y - target.origin.y) > tolerance
+        || abs(current.width - target.width) > tolerance
+        || abs(current.height - target.height) > tolerance
+}
+
 private struct FullscreenChrome: ViewModifier {
     let hidden: Bool
 
@@ -647,7 +806,7 @@ private struct FullscreenChrome: ViewModifier {
 
 #if os(macOS)
 @MainActor
-private enum MacPlaybackChrome {
+enum MacPlaybackChrome {
     private struct Snapshot {
         var titleVisibility: NSWindow.TitleVisibility
         var transparent: Bool
@@ -658,9 +817,20 @@ private enum MacPlaybackChrome {
 
     private static var requestedFullscreen: Bool?
     private static var snapshot: Snapshot?
+    private static var adjustingUntil = Date.distantPast
+    private static var fullscreenObservers: [NSObjectProtocol] = []
+    private static weak var observedWindow: NSWindow?
+
+    static var isAdjustingChrome: Bool { Date() < adjustingUntil }
+
+    static func beginChromeAdjustment() {
+        adjustingUntil = Date().addingTimeInterval(1.3)
+    }
 
     static func sync(videoFullscreen: Bool) {
+        beginChromeAdjustment()
         guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        watch(window)
         if videoFullscreen, snapshot == nil {
             snapshot = Snapshot(
                 titleVisibility: window.titleVisibility,
@@ -686,23 +856,149 @@ private enum MacPlaybackChrome {
     }
 
     static func reapply(videoFullscreen: Bool, to window: NSWindow) {
+        let settled = window.styleMask.contains(.fullScreen) == videoFullscreen
         if videoFullscreen {
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.titlebarSeparatorStyle = .none
             window.toolbar?.isVisible = false
+            guard settled else { return }
             window.styleMask.insert(.fullSizeContentView)
+            alignContent(window, fullscreen: true)
         } else if let saved = snapshot {
             window.titleVisibility = saved.titleVisibility
             window.titlebarAppearsTransparent = saved.transparent
             window.titlebarSeparatorStyle = saved.separator
             window.toolbar?.isVisible = saved.toolbarVisible
+            guard settled else { return }
             if saved.fullSize {
                 window.styleMask.insert(.fullSizeContentView)
             } else {
                 window.styleMask.remove(.fullSizeContentView)
             }
+            alignContent(window, fullscreen: false)
             snapshot = nil
+        } else if settled {
+            alignContent(window, fullscreen: false)
+        }
+    }
+
+    private static func watch(_ window: NSWindow) {
+        guard observedWindow !== window else { return }
+        for observer in fullscreenObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        fullscreenObservers.removeAll()
+        observedWindow = window
+        let names = [
+            NSWindow.didEnterFullScreenNotification,
+            NSWindow.didExitFullScreenNotification,
+        ]
+        fullscreenObservers = names.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { _ in
+                MainActor.assumeIsolated {
+                    MacPlaybackChrome.finishFullscreenTransition()
+                }
+            }
+        }
+    }
+
+    private static func finishFullscreenTransition() {
+        guard let window = observedWindow ?? NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        let requested = requestedFullscreen ?? window.styleMask.contains(.fullScreen)
+        reapply(videoFullscreen: requested, to: window)
+    }
+
+    private static func alignContent(_ window: NSWindow, fullscreen: Bool) {
+        guard let content = window.contentView else { return }
+        if fullscreen, let frameView = content.superview {
+            let target = frameView.bounds
+            if rectMismatch(content.frame, target) {
+                content.frame = target
+            }
+            return
+        }
+        if content.frame.origin.x > 0.5 {
+            var frame = content.frame
+            frame.origin.x = 0
+            content.frame = frame
+        }
+    }
+}
+
+private struct MacPlaybackKeys: NSViewRepresentable {
+    var enabled: Bool
+    var onToggle: () -> Void
+    var onBack: () -> Void
+    var onForward: () -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView(frame: .zero)
+        context.coordinator.attach(to: view)
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        context.coordinator.enabled = enabled
+        context.coordinator.onToggle = onToggle
+        context.coordinator.onBack = onBack
+        context.coordinator.onForward = onForward
+        context.coordinator.host = view
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(enabled: enabled, onToggle: onToggle, onBack: onBack, onForward: onForward)
+    }
+
+    final class Coordinator {
+        var enabled: Bool
+        var onToggle: () -> Void
+        var onBack: () -> Void
+        var onForward: () -> Void
+        weak var host: NSView?
+        private var monitor: Any?
+
+        init(enabled: Bool, onToggle: @escaping () -> Void, onBack: @escaping () -> Void, onForward: @escaping () -> Void) {
+            self.enabled = enabled
+            self.onToggle = onToggle
+            self.onBack = onBack
+            self.onForward = onForward
+        }
+
+        func attach(to view: NSView) {
+            host = view
+            guard monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self else { return event }
+                return self.handle(event)
+            }
+        }
+
+        deinit {
+            if let monitor {
+                NSEvent.removeMonitor(monitor)
+            }
+        }
+
+        private func handle(_ event: NSEvent) -> NSEvent? {
+            guard enabled, let host, event.window === host.window, event.window?.isKeyWindow == true else { return event }
+            if event.window?.attachedSheet != nil { return event }
+            if event.window?.firstResponder is NSTextView { return event }
+            let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if !modifiers.subtracting([.shift, .capsLock, .numericPad, .function]).isEmpty { return event }
+            switch event.specialKey {
+            case .leftArrow:
+                onBack()
+                return nil
+            case .rightArrow:
+                onForward()
+                return nil
+            default:
+                break
+            }
+            guard event.charactersIgnoringModifiers == " ", !event.isARepeat else { return event }
+            onToggle()
+            return nil
         }
     }
 }

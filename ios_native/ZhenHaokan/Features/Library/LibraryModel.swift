@@ -107,14 +107,20 @@ final class LibraryModel {
             lastSyncedAt = Date()
             guard !watches.isEmpty else { return }
             let uploads = app.library.mergeCloud(watches)
-            for entry in uploads.prefix(30) where entry.drama.source == "hongguo" {
-                await app.api.reportProgress(
-                    entry.drama,
-                    episode: entry.episode,
-                    position: entry.position,
-                    duration: entry.duration,
-                    updatedAt: entry.updatedAt
-                )
+            Task {
+                do {
+                    for entry in uploads.prefix(30) where entry.drama.source == "hongguo" {
+                        await app.api.reportProgress(
+                            entry.drama,
+                            episode: entry.episode,
+                            position: entry.position,
+                            duration: entry.duration,
+                            updatedAt: entry.updatedAt
+                        )
+                    }
+                } catch {
+                    // 云端回传失败时保留本机记录。
+                }
             }
         } catch {
             // 云端历史失败时保留本机记录。

@@ -56,6 +56,11 @@ func (stream *nativeStreamServer) nativeRequest(request *http.Request) (*http.Re
 
 var nativePlaylistURI = regexp.MustCompile(`URI="([^"]+)"`)
 
+type nativeBodyPrefix struct {
+	io.Reader
+	io.Closer
+}
+
 func newNativeStreamServer(d *Downloader) (*nativeStreamServer, error) {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -333,6 +338,11 @@ func (stream *nativeStreamServer) nativeServe(writer http.ResponseWriter, reques
 		finalURL = response.Request.URL
 	}
 	playlist := strings.Contains(asset.contentType, "mpegurl") || strings.Contains(contentType, "mpegurl") || strings.HasSuffix(strings.ToLower(finalURL.Path), ".m3u8")
+	if !playlist && request.Method == http.MethodGet {
+		head, _ := io.ReadAll(io.LimitReader(response.Body, 64))
+		playlist = strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(string(head), "\ufeff")), "#EXTM3U")
+		response.Body = nativeBodyPrefix{io.MultiReader(bytes.NewReader(head), response.Body), response.Body}
+	}
 	if playlist && request.Method == http.MethodHead {
 		writer.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 		writer.WriteHeader(http.StatusOK)

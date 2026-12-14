@@ -16,20 +16,20 @@ var moduleCoreBridge struct {
 }
 
 var moduleSourceAliases = map[string]string{
-	sourceHuangju:         "huangju",
-	sourceDSD:             "dsd",
-	sourceHuangguoVideo:   "huangguo-video",
-	sourceHuangguoAI:      "huangguoai",
-	sourceCloudFront:      "huangguo-old",
-	sourceHuangdou:        "huangdou",
-	"beabox":              "beabox",
-	"chaoliu":             "chaoliu",
-	"duanju-one":          "duanju-one",
-	"hanime1":             "hanime1",
-	"ikanbot":             "ikanbot",
-	"jinguoduanju":        "jinguoduanju",
-	"missav":              "missav",
-	"sorani":              "sorani",
+	sourceHuangju:       "huangju",
+	sourceDSD:           "dsd",
+	sourceHuangguoVideo: "huangguo-video",
+	sourceHuangguoAI:    "huangguoai",
+	sourceCloudFront:    "huangguo-old",
+	sourceHuangdou:      "huangdou",
+	"beabox":            "beabox",
+	"chaoliu":           "chaoliu",
+	"duanju-one":        "duanju-one",
+	"hanime1":           "hanime1",
+	"ikanbot":           "ikanbot",
+	"jinguoduanju":      "jinguoduanju",
+	"missav":            "missav",
+	"sorani":            "sorani",
 }
 
 func moduleRegistrySource(source string) (string, bool) {
@@ -96,12 +96,8 @@ func (engine *nativeEngine) moduleCatalog(input nativeInput) (nativeCatalogResul
 	if !found {
 		return nativeCatalogResult{}, errors.New("请选择有效站源")
 	}
-	action := "catalog"
-	if input.Query != "" {
-		action = "search"
-	}
 	payload := map[string]any{
-		"action":   action,
+		"action":   "catalog",
 		"source":   moduleID,
 		"page":     max(1, input.Page),
 		"category": input.Category,

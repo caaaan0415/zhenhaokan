@@ -43,6 +43,7 @@ final class AppModel {
     var build = BuildInfo()
     var account = HongguoAccount()
     var selectedTab: AppTab = .discover
+    var playbackTab: AppTab = .discover
     var cachedHuangguo: [String: [Drama]] = [:]
     enum SourceMatch {
         case found(Drama)
@@ -198,6 +199,7 @@ final class AppModel {
         let entry = library.entry(for: drama.id)
         let targetEpisode = episode ?? entry?.episode ?? 1
         let targetPosition = position ?? (episode == nil ? entry?.position : nil)
+        playbackTab = selectedTab
         player = PlayerSession(
             drama: drama,
             episodeNumber: max(1, targetEpisode),

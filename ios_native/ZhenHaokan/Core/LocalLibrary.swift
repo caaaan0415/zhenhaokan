@@ -29,6 +29,26 @@ struct AppSettings: Codable, Sendable {
     var autoNext = true
     var discoverPreview = false
     var glass = true
+    var pictureBrightness: Double = 0.65
+    var volume: Double = 1
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case source, quality, danmaku, autoNext, discoverPreview, glass, pictureBrightness, volume
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        source = try container.decodeIfPresent(String.self, forKey: .source) ?? source
+        quality = try container.decodeIfPresent(Int.self, forKey: .quality) ?? quality
+        danmaku = try container.decodeIfPresent(Bool.self, forKey: .danmaku) ?? danmaku
+        autoNext = try container.decodeIfPresent(Bool.self, forKey: .autoNext) ?? autoNext
+        discoverPreview = try container.decodeIfPresent(Bool.self, forKey: .discoverPreview) ?? discoverPreview
+        glass = try container.decodeIfPresent(Bool.self, forKey: .glass) ?? glass
+        pictureBrightness = try container.decodeIfPresent(Double.self, forKey: .pictureBrightness) ?? pictureBrightness
+        volume = try container.decodeIfPresent(Double.self, forKey: .volume) ?? volume
+    }
 }
 
 struct LibraryFile: Codable, Sendable {

@@ -52,6 +52,19 @@ struct EpisodeSheet: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
                 Spacer()
+                if model.drama.source == "hongguo" {
+                    Button {
+                        Task { await model.toggleFavorite() }
+                    } label: {
+                        Image(systemName: model.favorited ? "bookmark.fill" : "bookmark")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(model.favorited ? Palette.amber : Palette.textPrimary)
+                            .frame(width: 36, height: 36)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.favoriteBusy)
+                    .accessibilityLabel(model.favorited ? "取消收藏" : "收藏")
+                }
                 Button("定位当前") {
                     // ScrollViewReader 会在本轮布局后自动定位。
                 }

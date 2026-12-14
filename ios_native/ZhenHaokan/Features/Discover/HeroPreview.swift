@@ -14,7 +14,7 @@ struct HeroPreview: View {
     @State private var generation = 0
 
     var body: some View {
-        PlayerLayerView(player: player, gravity: .resizeAspectFill)
+        PlayerLayerView(player: player, gravity: .resizeAspectFill, brightness: app.settings.pictureBrightness)
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(false)
             .accessibilityHidden(true)

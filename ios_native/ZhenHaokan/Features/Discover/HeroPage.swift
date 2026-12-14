@@ -7,6 +7,7 @@ struct HeroPage: View {
     var minimal = false
     @Environment(AppModel.self) private var app
     @Environment(DiscoverModel.self) private var model
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     let onOpenDetail: () -> Void
 
     private var entry: WatchEntry? {
@@ -114,7 +115,7 @@ struct HeroPage: View {
         }
         .padding(.leading, Metrics.pagePadding)
         .padding(.trailing, 76)
-        .padding(.bottom, heroOverlayInset)
+        .padding(.bottom, heroOverlayInset(compact: verticalSizeClass == .compact))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -153,7 +154,7 @@ struct HeroPage: View {
             #endif
         }
         .padding(.trailing, 12)
-        .padding(.bottom, heroOverlayInset)
+        .padding(.bottom, heroOverlayInset(compact: verticalSizeClass == .compact))
         .frame(maxWidth: .infinity, alignment: .trailing)
         .frame(maxHeight: .infinity, alignment: .bottom)
     }
@@ -188,10 +189,10 @@ func heroScrim() -> LinearGradient {
     #endif
 }
 
-var heroOverlayInset: CGFloat {
+func heroOverlayInset(compact: Bool) -> CGFloat {
     #if os(macOS)
     32
     #else
-    108
+    compact ? 24 : 108
     #endif
 }

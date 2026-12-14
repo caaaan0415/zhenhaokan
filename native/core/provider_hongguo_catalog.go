@@ -32,8 +32,6 @@ func hongguoGenreFilter(key string) []string {
 
 type libraryMoreKey struct{}
 
-type libraryUpdateKey struct{}
-
 type libraryKnownKey struct{}
 
 func (downloader *Downloader) fetchHongguoAppCatalog(ctx context.Context) ([]Drama, error) {
@@ -63,139 +61,89 @@ func (downloader *Downloader) fetchHongguoAppCatalogCategory(ctx context.Context
 	client.catalogMu.Lock()
 	defer client.catalogMu.Unlock()
 	more, _ := ctx.Value(libraryMoreKey{}).(bool)
-	update, _ := ctx.Value(libraryUpdateKey{}).(bool)
 	known, _ := ctx.Value(libraryKnownKey{}).(map[string]bool)
 	state := downloader.hongguoCatalogSnapshot()
-	pageLimit := downloader.cfg.MaxPagesPerSort
-	if pageLimit < 1 {
-		pageLimit = defaultConfig().MaxPagesPerSort
-	}
-	if pageLimit > 200 {
-		pageLimit = 200
-	}
-	headLimit := min(pageLimit, 3)
-	roundLimit := pageLimit
-	if update {
-		roundLimit += headLimit
-	}
-	type feedScan struct {
-		cursor hongguoCatalogCursor
-		tail   hongguoCatalogCursor
-		head   bool
-		done   bool
-		pages  int
-	}
-	scans := make([]feedScan, len(genres))
-	for index, genre := range genres {
-		cursor := state.Feeds[feedKey(genre.key)]
-		if !more && cursor.Initialized {
-			scans[index].head = true
-			scans[index].tail = cursor
-		} else {
-			scans[index].cursor = cursor
-			scans[index].done = cursor.Exhausted
-		}
-	}
 	seen := map[string]int{}
 	var dramas []Drama
 	var failures []error
-	for round := 0; round < roundLimit; round++ {
-		active := false
-		for index, genre := range genres {
-			scan := &scans[index]
-			if scan.done || !scan.head && scan.pages >= pageLimit {
-				continue
+	for _, genre := range genres {
+		if category == "" && genre.key == "recommend" {
+			continue
+		}
+		cursor := state.Feeds[feedKey(genre.key)]
+		head := !more && cursor.Initialized
+		tail := cursor
+		if cursor.Exhausted && !head {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return dramas, err
+		}
+		if age := time.Since(cursor.UpdatedAt); age < 0 || age > 30*time.Minute {
+			cursor.SessionID = ""
+		}
+		payload := map[string]any{
+			"req_scene": genre.scene, "offset": cursor.Offset, "limit": 18,
+			"req_type": "only_content", "need_selector_panel": false, "client_req_type": 3,
+			"session_id": cursor.SessionID, "filter_ids": "",
+			"select_items": map[string]any{
+				"genre": hongguoGenreFilter(genre.key), "sort": []string{"online_time"}, "gender": []string{},
+				"category_dim_theme": []string{}, "category_dim_role": []string{}, "category_dim_epoch": []string{},
+				"online_time": []string{}, "creation_status": []string{},
+			},
+		}
+		if cursor.Offset > 0 {
+			payload["client_req_type"] = 2
+		}
+		var items []Drama
+		var nextCursor hongguoCatalogCursor
+		var pageErr error
+		newItems := 0
+		for attempt := 0; attempt < 2; attempt++ {
+			result, err := downloader.hongguoAppRequest(ctx, http.MethodPost, "/reading/distribution/category/landpage/v/", nil, payload)
+			retryable := err == nil || cursor.SessionID != ""
+			items = nil
+			if err == nil {
+				items, nextCursor, err = parseHongguoCatalogPage(result, cursor, genre.name)
 			}
-			if err := ctx.Err(); err != nil {
-				return dramas, err
-			}
-			active = true
-			cursor := scan.cursor
-			if age := time.Since(cursor.UpdatedAt); age < 0 || age > 30*time.Minute {
-				cursor.SessionID = ""
-			}
-			payload := map[string]any{
-				"req_scene": genre.scene, "offset": cursor.Offset, "limit": 18,
-				"req_type": "only_content", "need_selector_panel": false, "client_req_type": 3,
-				"session_id": cursor.SessionID, "filter_ids": "",
-				"select_items": map[string]any{
-					"genre": hongguoGenreFilter(genre.key), "sort": []string{"online_time"}, "gender": []string{},
-					"category_dim_theme": []string{}, "category_dim_role": []string{}, "category_dim_epoch": []string{},
-					"online_time": []string{}, "creation_status": []string{},
-				},
-			}
-			if cursor.Offset > 0 {
-				payload["client_req_type"] = 2
-			}
-			var items []Drama
-			var nextCursor hongguoCatalogCursor
-			var pageErr error
-			newItems := 0
-			for attempt := 0; attempt < 2; attempt++ {
-				result, err := downloader.hongguoAppRequest(ctx, http.MethodPost, "/reading/distribution/category/landpage/v/", nil, payload)
-				retryable := err == nil || cursor.SessionID != ""
-				items = nil
-				if err == nil {
-					items, nextCursor, err = parseHongguoCatalogPage(result, cursor, genre.name)
+			newItems = 0
+			for _, drama := range items {
+				if !known[drama.ID] {
+					newItems++
 				}
-				newItems = 0
-				for _, drama := range items {
-					if !known[drama.ID] {
-						newItems++
-					}
-					if position, exists := seen[drama.ID]; exists {
-						dramas[position] = mergeDramaMetadata(drama, dramas[position])
-					} else {
-						seen[drama.ID] = len(dramas)
-						dramas = append(dramas, drama)
-					}
-				}
-				pageErr = err
-				if err == nil {
-					break
-				}
-				reportLibraryProgress(ctx, sourceHongguo, items, nil, false)
-				var backoff *requestBackoff
-				if attempt > 0 || !retryable || errors.As(err, &backoff) || ctx.Err() != nil {
-					break
-				}
-				payload["session_id"] = ""
-			}
-			if err := ctx.Err(); err != nil {
-				return dramas, err
-			}
-			if pageErr != nil {
-				failures = append(failures, fmt.Errorf("%s: %w", genre.name, pageErr))
-				scan.done = true
-				continue
-			}
-			cursor = nextCursor
-			scan.pages++
-			scan.cursor = cursor
-			scan.done = cursor.Exhausted
-			checkpoint := cursor
-			if scan.head && newItems == 0 && !cursor.Exhausted {
-				scan.done = true
-				if scan.tail.Exhausted || scan.tail.Offset >= cursor.Offset {
-					checkpoint = scan.tail
+				if position, exists := seen[drama.ID]; exists {
+					dramas[position] = mergeDramaMetadata(drama, dramas[position])
+				} else {
+					seen[drama.ID] = len(dramas)
+					dramas = append(dramas, drama)
 				}
 			}
-			if scan.head && (scan.done || scan.pages >= headLimit) {
-				scan.done = true
-				if update && !checkpoint.Exhausted {
-
-					scan.cursor = checkpoint
-					scan.head, scan.done, scan.pages = false, false, 0
-				}
+			pageErr = err
+			if err == nil {
+				break
 			}
-			client.mu.Lock()
-			client.state.Feeds[feedKey(genre.key)] = checkpoint
-			client.mu.Unlock()
 			reportLibraryProgress(ctx, sourceHongguo, items, nil, false)
+			var backoff *requestBackoff
+			if attempt > 0 || !retryable || errors.As(err, &backoff) || ctx.Err() != nil {
+				break
+			}
+			payload["session_id"] = ""
 		}
-		if !active {
-			break
+		if err := ctx.Err(); err != nil {
+			return dramas, err
 		}
+		if pageErr != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", genre.name, pageErr))
+			continue
+		}
+		checkpoint := nextCursor
+		if head && newItems == 0 && !nextCursor.Exhausted {
+			checkpoint = tail
+		}
+		client.mu.Lock()
+		client.state.Feeds[feedKey(genre.key)] = checkpoint
+		client.mu.Unlock()
+		reportLibraryProgress(ctx, sourceHongguo, items, nil, false)
 	}
 	sort.SliceStable(dramas, func(left, right int) bool { return dramas[left].DisplayTitle() < dramas[right].DisplayTitle() })
 	return dramas, errors.Join(failures...)

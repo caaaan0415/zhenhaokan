@@ -172,13 +172,11 @@ func parseHuangguoVideoCategories(body string) []nativeCategory {
 }
 
 func (d *Downloader) fetchHuangguoAICatalogPage(ctx context.Context, page int, category string) ([]Drama, bool, error) {
-	categories := nativeAICategories
-	if category != "" {
-		for _, entry := range categories {
-			if entry.ID == category {
-				categories = []nativeCategory{entry}
-				break
-			}
+	categories := nativeAICategories[:1]
+	for _, entry := range nativeAICategories {
+		if entry.ID == category {
+			categories = []nativeCategory{entry}
+			break
 		}
 	}
 	type categoryResult struct {

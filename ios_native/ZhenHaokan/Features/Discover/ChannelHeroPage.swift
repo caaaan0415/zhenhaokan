@@ -5,6 +5,7 @@ struct ChannelHeroPage: View {
     let active: Bool
     let onOpenDetail: () -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     private var entry: WatchEntry? {
         app.library.entry(for: drama.id)
@@ -81,7 +82,7 @@ struct ChannelHeroPage: View {
         }
         .padding(.leading, Metrics.pagePadding)
         .padding(.trailing, 24)
-        .padding(.bottom, heroOverlayInset)
+        .padding(.bottom, heroOverlayInset(compact: verticalSizeClass == .compact))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
