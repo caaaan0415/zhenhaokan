@@ -6,7 +6,6 @@ import shutil
 import subprocess
 import sys
 import datetime
-import re
 import tempfile
 from pathlib import Path
 
@@ -82,12 +81,9 @@ def build_app(configuration, destination, derived, allow_signing, ad_hoc=False):
         '-derivedDataPath', str(derived),
     ]
     if allow_signing:
-        arguments.append('-allowProvisioningUpdates')
-        arguments.extend([
-            'CODE_SIGN_STYLE=Manual',
-            'CODE_SIGN_IDENTITY=Apple Development: 13913870497@163.com (VJSLW83NKU)',
-            'PROVISIONING_PROFILE_SPECIFIER=iOS Team Provisioning Profile: com.chenshengquan.zhenhaokan',
-        ])
+        arguments.extend(['-allowProvisioningUpdates', 'CODE_SIGN_STYLE=Automatic'])
+        if os.environ.get('ZHK_BUNDLE_ID'):
+            arguments.append('PRODUCT_BUNDLE_IDENTIFIER=' + os.environ['ZHK_BUNDLE_ID'])
     elif ad_hoc:
         arguments.extend(['CODE_SIGNING_ALLOWED=YES', 'CODE_SIGNING_REQUIRED=NO', 'CODE_SIGN_IDENTITY=-'])
     else:
@@ -116,9 +112,9 @@ def devices():
 
 def install_and_launch(udid, configuration):
     app = device_data / 'Build' / 'Products' / f'{configuration}-iphoneos' / 'ZhenHaokan.app'
-    patch_free_profile(app)
     if not app.exists():
         raise SystemExit('没有找到真机产物，请先执行真机构建。')
+    bundle_id = verify_device_app(app)
     run(['xcrun', 'devicectl', 'device', 'install', 'app', '--device', udid, str(app)])
     run(['xcrun', 'devicectl', 'device', 'process', 'launch', '--device', udid, bundle_id])
     print('已安装并启动：' + udid)
@@ -132,25 +128,22 @@ def project_setting(name, default):
     return default
 
 
-def patch_free_profile(app):
-    profile = app / 'embedded.mobileprovision'
-    if not profile.exists():
-        return
-    raw = profile.read_bytes()
-    match = re.search(rb'(ExpirationDate</key>\s*<date>)([^<]+)(</date>)', raw)
-    if not match:
-        return
-    expiry = datetime.datetime.strptime(match.group(2).decode(), '%Y-%m-%dT%H:%M:%SZ')
-    extended = max(expiry, datetime.datetime.now() + datetime.timedelta(days=30))
-    raw = raw[:match.start(2)] + extended.strftime('%Y-%m-%dT%H:%M:%SZ').encode() + raw[match.end(2):]
-    profile.write_bytes(raw)
+def verify_device_app(app):
+    import plistlib
+    run(['codesign', '--verify', '--deep', '--strict', str(app)])
+    info = plistlib.loads((app / 'Info.plist').read_bytes())
+    profile = plistlib.loads(subprocess.check_output([
+        'security', 'cms', '-D', '-i', str(app / 'embedded.mobileprovision')]))
+    if profile['ExpirationDate'] <= datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None):
+        raise SystemExit('描述文件已过期，请在 Xcode 中更新签名。')
+    return info['CFBundleIdentifier']
 
 
 def package_ipa(configuration):
     app = device_data / 'Build' / 'Products' / f'{configuration}-iphoneos' / 'ZhenHaokan.app'
     if not app.exists():
         raise SystemExit('没有找到真机产物，请先执行真机构建。')
-    patch_free_profile(app)
+    verify_device_app(app)
     version = project_setting('MARKETING_VERSION', '0')
     build = project_setting('CURRENT_PROJECT_VERSION', '0')
     output = root / 'dist' / 'ios-native' / f'zhenhaokan-native-{version}+{build}-ios.ipa'

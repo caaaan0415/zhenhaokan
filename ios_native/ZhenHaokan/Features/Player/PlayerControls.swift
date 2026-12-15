@@ -55,11 +55,14 @@ struct TransportControls: View {
     let onBack10: () -> Void
     let onForward10: () -> Void
     let onToggle: () -> Void
+    var showsEpisodeSkip: Bool = true
 
     var body: some View {
-        HStack(spacing: 26) {
+        HStack(spacing: showsEpisodeSkip ? 26 : 42) {
             transportButton("gobackward.10", size: 22, action: onBack10)
-            transportButton("backward.end.fill", size: 22, enabled: canPrevious, action: onPrevious)
+            if showsEpisodeSkip {
+                transportButton("backward.end.fill", size: 22, enabled: canPrevious, action: onPrevious)
+            }
             Button(action: onToggle) {
                 Image(systemName: playIcon)
                     .font(.system(size: 30, weight: .bold))
@@ -70,7 +73,9 @@ struct TransportControls: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(state == .playing ? "暂停" : "播放")
-            transportButton("forward.end.fill", size: 22, enabled: canNext, action: onNext)
+            if showsEpisodeSkip {
+                transportButton("forward.end.fill", size: 22, enabled: canNext, action: onNext)
+            }
             transportButton("goforward.10", size: 22, action: onForward10)
         }
         .frame(maxWidth: .infinity)
@@ -140,5 +145,10 @@ struct PlayerPillMenu<Content: View>: View {
             .frame(height: 32)
             .background(Capsule().fill(selected ? Palette.amber.opacity(0.18) : Color.white.opacity(0.10)))
         }
+        .menuIndicator(.hidden)
+        #if os(macOS)
+        .menuStyle(.borderlessButton)
+        .tint(Palette.textPrimary)
+        #endif
     }
 }

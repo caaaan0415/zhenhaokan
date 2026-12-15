@@ -4,6 +4,7 @@ import SwiftUI
 
 #if os(iOS)
 import UIKit
+import MediaPlayer
 typealias PlayerLayerHostView = UIView
 #else
 import AppKit
@@ -143,5 +144,62 @@ struct AirPlayButton: View {
             .foregroundStyle(Palette.textPrimary)
             .frame(width: 34, height: 30)
     }
+}
+#endif
+
+#if os(iOS)
+@MainActor
+final class SystemVolumeBridge {
+    private weak var host: MPVolumeView?
+    private var retryScheduled = false
+
+    var slider: UISlider? {
+        host?.subviews.compactMap { $0 as? UISlider }.first
+    }
+
+    var current: Double {
+        guard let slider else { return 1 }
+        return Double(slider.value)
+    }
+
+    func attach(_ view: MPVolumeView) {
+        host = view
+    }
+
+    func set(_ value: Double) {
+        let clamped = Float(min(max(value, 0), 1))
+        if let slider {
+            slider.setValue(clamped, animated: false)
+            if abs(Double(slider.value) - Double(clamped)) > 0.02 {
+                retry(clamped)
+            }
+        } else {
+            retry(clamped)
+        }
+    }
+
+    private func retry(_ value: Float) {
+        guard !retryScheduled else { return }
+        retryScheduled = true
+        Task { [weak self] in
+            guard let self else { return }
+            self.retryScheduled = false
+            if let slider {
+                slider.setValue(value, animated: false)
+            }
+        }
+    }
+}
+
+struct SystemVolumeHost: UIViewRepresentable {
+    let bridge: SystemVolumeBridge
+
+    func makeUIView(context: Context) -> MPVolumeView {
+        let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 2, height: 2))
+        bridge.attach(view)
+        return view
+    }
+
+    func updateUIView(_ view: MPVolumeView, context: Context) {}
 }
 #endif

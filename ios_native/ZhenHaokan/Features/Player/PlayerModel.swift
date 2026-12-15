@@ -68,6 +68,9 @@ final class PlayerModel {
     private var volumeDragStart: Double?
     private var volumeDragHeight: CGFloat = 1
     private var volumeHudTask: Task<Void, Never>?
+    #if os(iOS)
+    let systemVolume = SystemVolumeBridge()
+    #endif
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var failObserver: NSObjectProtocol?
@@ -99,7 +102,13 @@ final class PlayerModel {
     private var resumeOnForeground = false
     private var backgrounded = false
     private var wantsPlayback = false
-    private var backgroundResumeKick = false
+    private var handoffPending = false
+    private var handoffDeadline = Date.distantPast
+    private var retryTask: Task<Void, Never>?
+    private var danmakuRevision = 0
+    #if os(iOS)
+    private var outputObservation: NSKeyValueObservation?
+    #endif
 
     init(session: PlayerSession, app: AppModel) {
         self.app = app
@@ -179,6 +188,8 @@ final class PlayerModel {
         return false
         #endif
     }
+
+    var inBackgroundLog: Bool { inBackground }
 
     private func configureAudio(enteringBackground: Bool = false) {
         PlaybackAudio.activate(force: enteringBackground)
@@ -289,9 +300,11 @@ final class PlayerModel {
             forName: .AVPlayerItemFailedToPlayToEndTime,
             object: nil,
             queue: .main
-        ) { [weak self] _ in
+        ) { [weak self] note in
+            guard let item = note.object as? AVPlayerItem else { return }
             MainActor.assumeIsolated {
-                self?.handlePlaybackFailure()
+                guard let self, self.player.currentItem === item, self.state != .loading else { return }
+                self.handlePlaybackFailure()
             }
         }
         statusObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] player, _ in
@@ -302,8 +315,20 @@ final class PlayerModel {
             }
         }
         player.seek(to: .zero)
+        #if os(iOS)
+        player.volume = 1
+        let audio = AVAudioSession.sharedInstance()
+        volume = Double(audio.outputVolume)
+        outputObservation = audio.observe(\.outputVolume, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self, !self.closed else { return }
+                self.volume = Double(AVAudioSession.sharedInstance().outputVolume)
+            }
+        }
+        #else
         volume = min(max(app.settings.volume, 0), 1)
         player.volume = Float(volume)
+        #endif
         player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
     }
 
@@ -311,19 +336,24 @@ final class PlayerModel {
         guard !closed else { return }
         switch status {
         case .playing:
-            backgroundResumeKick = false
+            handoffDeadline = .distantPast
+            loadWatchdog?.cancel()
             if state != .failed { state = .playing }
         case .waitingToPlayAtSpecifiedRate:
             if state != .failed { state = .buffering }
         case .paused:
-            if wantsPlayback, inBackground, !backgroundResumeKick,
-               state == .playing || state == .buffering,
-               player.currentItem?.status != .failed {
-                backgroundResumeKick = true
+            guard let item = player.currentItem, item.status != .failed else { return }
+            if wantsPlayback, inBackground, state == .buffering, Date() < handoffDeadline,
+               player.rate == 0, item.currentTime().seconds < 0.5 {
+                handoffDeadline = .distantPast
                 player.playImmediately(atRate: Float(rate > 0 ? rate : 1))
                 return
             }
-            if state != .failed && state != .ended && state != .loading {
+            if state == .playing, player.rate == 0 {
+                resumeOnForeground = false
+                wantsPlayback = false
+            }
+            if state != .failed && state != .ended && state != .loading && state != .buffering {
                 state = .paused
             }
         @unknown default:
@@ -332,7 +362,13 @@ final class PlayerModel {
     }
 
     func loadEpisode(_ number: Int, position: Double, autoplay: Bool = true, qualityOverride: Int? = nil) async {
+        guard !closed else { return }
         generation += 1
+        loadWatchdog?.cancel()
+        retryTask?.cancel()
+        retryTask = nil
+        itemStatusObservation?.invalidate()
+        resetDanmaku()
         let current = generation
         loadTask?.cancel()
         let targetQuality = qualityOverride ?? quality
@@ -346,13 +382,17 @@ final class PlayerModel {
 
     private func performLoad(_ number: Int, position: Double, autoplay: Bool, quality requestedQuality: Int, generation current: Int) async {
         PlayerDiagnostics.log("load episode=\(number) quality=\(requestedQuality) autoplay=\(autoplay) background=\(inBackground)")
+        guard !closed, generation == current, !Task.isCancelled else { return }
         let preserveItem = inBackground && autoplay
         #if os(iOS)
         let backgroundHold = preserveItem ? PlaybackAudio.hold("zhenhaokan.next") : nil
         defer { backgroundHold?.end() }
         #endif
         state = .loading
+        controlsVisible = false
         error = nil
+        self.position = position
+        self.duration = 0
         if preserveItem {
             wantsPlayback = true
         } else {
@@ -368,13 +408,17 @@ final class PlayerModel {
             await app.api.release(previousSession)
         }
         do {
+            guard current == generation else { return }
             if detail == nil {
-                detail = try await app.api.detail(drama)
+                let loaded = try await app.api.detail(drama)
+                guard current == generation else { return }
+                detail = loaded
             }
             guard let detail else { throw CoreFailure("剧集详情不可用") }
             episodes = detail.episodes
             guard !episodes.isEmpty else { throw CoreFailure("这部剧还没有可播放的剧集") }
-            let target = min(max(number, 1), episodes.count)
+            let numbers = episodes.map(\.number)
+            let target = numbers.contains(number) ? number : (numbers.filter { $0 >= number }.min() ?? numbers.max() ?? number)
             guard let episode = episodes.first(where: { $0.number == target }) else {
                 throw CoreFailure("没有找到第\(target)集")
             }
@@ -407,6 +451,7 @@ final class PlayerModel {
                         await app.api.release(cached.plan.session)
                     }
                 }
+                guard current == generation else { return }
                 resolved = try await app.api.resolve(drama, episode: episode, quality: requestedQuality)
             }
             guard current == generation else {
@@ -447,12 +492,7 @@ final class PlayerModel {
             startLoadWatchdog()
             persist(force: true)
             schedulePreload(quality: requestedQuality)
-            if danmakuOn {
-                danmakuTask?.cancel()
-                danmakuTask = Task { [weak self] in
-                    await self?.loadDanmakuWindow()
-                }
-            }
+            maybeLoadDanmaku()
         } catch {
             guard current == generation else { return }
             PlayerDiagnostics.log("load failed episode=\(number) error=\(error.localizedDescription)")
@@ -474,8 +514,7 @@ final class PlayerModel {
     private func schedulePreload(quality: Int) {
         preloadTask?.cancel()
         guard !localOnly, !closed else { return }
-        let nextNumber = episodeNumber + 1
-        guard nextNumber <= episodes.count,
+        guard let nextNumber = followingNumber,
               let nextEpisode = episodes.first(where: { $0.number == nextNumber }) else { return }
         let currentDrama = drama
         let currentEpisode = episodeNumber
@@ -541,9 +580,11 @@ final class PlayerModel {
     private func attachItem(_ item: AVPlayerItem) {
         itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             guard item.status == .failed else { return }
+            let itemID = ObjectIdentifier(item)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    self?.handlePlaybackFailure()
+                    guard let self, let active = self.player.currentItem, ObjectIdentifier(active) == itemID else { return }
+                    self.handlePlaybackFailure()
                 }
             }
         }
@@ -551,11 +592,16 @@ final class PlayerModel {
 
     private func startLoadWatchdog() {
         loadWatchdog?.cancel()
+        let current = generation
         loadWatchdog = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 25_000_000_000)
             guard !Task.isCancelled, let self else { return }
-            guard self.state == .buffering || self.state == .loading else { return }
+            guard self.generation == current, !self.closed, self.player.timeControlStatus != .playing,
+                  self.state == .buffering || self.state == .loading else { return }
             guard self.player.currentItem?.status != .readyToPlay || self.duration == 0 else { return }
+            self.wantsPlayback = false
+            self.resumeOnForeground = false
+            self.player.pause()
             self.error = "取流超时，请重试或切换片源"
             self.state = .failed
             self.controlsVisible = true
@@ -563,24 +609,29 @@ final class PlayerModel {
     }
 
     private func handleLoadFailure(_ error: Error) async {
+        let current = generation
         if let plan, plan.hasAlternative {
             do {
                 let next = try await app.api.fallback(plan)
+                guard current == generation, !Task.isCancelled else { return }
                 guard next.mediaURL != nil else {
                     throw CoreFailure("备用线路不可用")
                 }
                 self.plan = next
                 let clearURL = try await playableURL(for: next)
+                guard current == generation, !Task.isCancelled else { return }
                 let item = AVPlayerItem(url: clearURL)
                 player.replaceCurrentItem(with: item)
                 attachItem(item)
                 startPlayback()
                 state = .buffering
+                startLoadWatchdog()
                 return
             } catch {
                 // 继续走失败展示
             }
         }
+        guard current == generation else { return }
         self.error = error.localizedDescription
         state = .failed
         controlsVisible = true
@@ -588,12 +639,15 @@ final class PlayerModel {
 
     private func handlePlaybackFailure() {
         guard !closed else { return }
+        guard retryTask == nil, state != .failed else { return }
+        loadWatchdog?.cancel()
+        PlayerDiagnostics.log("playback failure episode=\(episodeNumber) background=\(inBackground) wants=\(wantsPlayback) attempts=\(fallbackAttempts)")
         wantsPlayback = false
         player.pause()
         AppLog.player.debug("播放中断，尝试备用线路")
         if fallbackAttempts < 2 {
             fallbackAttempts += 1
-            Task { await retryWithFallback() }
+            queueFallback()
             return
         }
         state = .failed
@@ -606,23 +660,42 @@ final class PlayerModel {
         return "\(value.scheme ?? "?")://\(value.host ?? "?"):\(value.port ?? 0)\(value.path.prefix(24))"
     }
 
+    private func queueFallback() {
+        guard retryTask == nil, !closed else { return }
+        let current = generation
+        retryTask = Task { [weak self] in
+            guard let self, current == self.generation, !Task.isCancelled else { return }
+            defer { if current == self.generation { self.retryTask = nil } }
+            await self.retryWithFallback()
+        }
+    }
+
     private func retryWithFallback() async {
+        let current = generation
         guard let plan else { return }
         do {
             let next = try await app.api.fallback(plan)
+            guard current == generation, !Task.isCancelled else { return }
             guard next.mediaURL != nil else {
                 throw CoreFailure("备用线路不可用")
             }
             self.plan = next
             let position = self.position
             let clearURL = try await playableURL(for: next)
-            player.replaceCurrentItem(with: AVPlayerItem(url: clearURL))
+            guard current == generation, !Task.isCancelled else { return }
+            let item = AVPlayerItem(url: clearURL)
+            player.replaceCurrentItem(with: item)
+            attachItem(item)
+            error = nil
             startPlayback()
             if position > 1 {
                 await player.seek(to: CMTime(seconds: position, preferredTimescale: 600))
             }
-            state = .buffering
+            guard current == generation else { return }
+            state = player.timeControlStatus == .playing ? .playing : .buffering
+            startLoadWatchdog()
         } catch {
+            guard current == generation, !Task.isCancelled else { return }
             state = .failed
             self.error = "播放中断，请重试或切换片源"
         }
@@ -630,9 +703,7 @@ final class PlayerModel {
 
     func retry() {
         if let plan, plan.hasAlternative {
-            Task {
-                await retryWithFallback()
-            }
+            queueFallback()
         } else {
             Task {
                 await loadEpisode(episodeNumber, position: position)
@@ -663,11 +734,11 @@ final class PlayerModel {
 
     private func handleEnded() {
         guard !closed else { return }
-        PlayerDiagnostics.log("ended episode=\(episodeNumber)")
+        PlayerDiagnostics.log("ended episode=\(episodeNumber) background=\(inBackground) wants=\(wantsPlayback) state=\(state)")
         persist(force: true)
         reportProgress()
-        if autoNext, episodeNumber < episodes.count {
-            let nextNumber = episodeNumber + 1
+        handoffPending = autoNext && inBackground
+        if autoNext, let nextNumber = followingNumber {
             if let prepared = takePrepared(episode: nextNumber) {
                 playPrepared(prepared)
             } else {
@@ -720,6 +791,8 @@ final class PlayerModel {
         generation += 1
         loadTask?.cancel()
         let previousSession = plan?.session ?? ""
+        retryTask?.cancel()
+        retryTask = nil
         episodeNumber = prepared.episode
         plan = prepared.plan
         fallbackAttempts = 0
@@ -727,23 +800,20 @@ final class PlayerModel {
         qualities = prepared.plan.qualities
         error = nil
         resetDanmaku()
+        position = 0
+        duration = 0
         player.replaceCurrentItem(with: prepared.item)
         attachItem(prepared.item)
         startPlayback()
         state = .buffering
+        controlsVisible = false
         PlayerDiagnostics.log("advance episode=\(prepared.episode) background=\(inBackground)")
         startLoadWatchdog()
         persist(force: true)
         schedulePreload(quality: prepared.quality)
-        if danmakuOn {
-            danmakuTask?.cancel()
-            danmakuTask = Task { [weak self] in
-                await self?.loadDanmakuWindow()
-            }
-        }
+        maybeLoadDanmaku()
         let session = previousSession
         Task {
-            await app.api.cancelPlayback()
             if !session.isEmpty {
                 await app.api.release(session)
             }
@@ -753,8 +823,10 @@ final class PlayerModel {
     private func startPlayback() {
         guard !closed else { return }
         wantsPlayback = true
-        backgroundResumeKick = false
+        handoffDeadline = handoffPending && inBackground ? Date().addingTimeInterval(4) : .distantPast
+        handoffPending = false
         let speed = Float(rate > 0 ? rate : 1)
+        PlayerDiagnostics.log("startPlayback episode=\(episodeNumber) background=\(inBackground) speed=\(speed)")
         if inBackground {
             player.playImmediately(atRate: speed)
         } else {
@@ -780,9 +852,9 @@ final class PlayerModel {
 
     func reportProgress() {
         guard app.account.loggedIn, drama.source == "hongguo" else { return }
-        let current = (drama, episodeNumber, position, duration)
+        let current = (drama, episodeNumber, position, duration, Date())
         Task {
-            await app.api.reportProgress(current.0, episode: current.1, position: current.2, duration: current.3)
+            await app.api.reportProgress(current.0, episode: current.1, position: current.2, duration: current.3, updatedAt: current.4)
         }
     }
 
@@ -790,6 +862,8 @@ final class PlayerModel {
         switch state {
         case .playing, .buffering:
             wantsPlayback = false
+            resumeOnForeground = false
+            handoffDeadline = .distantPast
             player.pause()
             state = .paused
             persist(force: true)
@@ -812,11 +886,10 @@ final class PlayerModel {
         let target = min(max(seconds, 0), duration > 0 ? duration : seconds)
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         position = target
-        let center = Int((target * 1000).rounded())
-        danmakuItems.removeAll { abs($0.timeMs - center) > 45_000 }
-        danmakuPages = danmakuPages.filter { _, page in
-            center >= page.startMs && center < page.nextMs
-        }
+        cancelDanmaku()
+        danmakuItems.removeAll()
+        danmakuLastLoad = .distantPast
+        maybeLoadDanmaku()
     }
 
     func skip(_ delta: Double) {
@@ -833,7 +906,7 @@ final class PlayerModel {
 
     func setQuality(_ value: Int) {
         guard value != quality else { return }
-        let paused = state != .playing
+        let paused = !wantsPlayback && state != .playing
         let target = position
         Task {
             await loadEpisode(episodeNumber, position: target, autoplay: !paused, qualityOverride: value)
@@ -847,7 +920,11 @@ final class PlayerModel {
     func volumeDragMoved(_ translationY: CGFloat, height: CGFloat) {
         if volumeDragStart == nil {
             volumeDragHeight = max(height, 1)
+            #if os(iOS)
+            volumeDragStart = Double(AVAudioSession.sharedInstance().outputVolume)
+            #else
             volumeDragStart = volume
+            #endif
             volumeHudVisible = true
         }
         guard let start = volumeDragStart else { return }
@@ -862,7 +939,12 @@ final class PlayerModel {
 
     func applyVolume(_ value: Double) {
         volume = min(max(value, 0), 1)
+        #if os(iOS)
+        player.volume = 1
+        systemVolume.set(volume)
+        #else
         player.volume = Float(volume)
+        #endif
         volumeHudVisible = true
         scheduleVolumeHudHide()
     }
@@ -890,10 +972,18 @@ final class PlayerModel {
         #endif
     }
 
+    private var followingNumber: Int? {
+        episodes.map(\.number).filter { $0 > episodeNumber }.min()
+    }
+
+    private var precedingNumber: Int? {
+        episodes.map(\.number).filter { $0 < episodeNumber }.max()
+    }
+
     func next() {
         guard canGoNext else { return }
-        if episodeNumber < episodes.count {
-            Task { await loadEpisode(episodeNumber + 1, position: 0) }
+        if let number = followingNumber {
+            Task { await loadEpisode(number, position: 0) }
             return
         }
         Task { await continueAcrossSeason(manual: true) }
@@ -901,8 +991,8 @@ final class PlayerModel {
 
     func previous() {
         guard canGoPrevious else { return }
-        if episodeNumber > 1 {
-            Task { await loadEpisode(episodeNumber - 1, position: 0) }
+        if let number = precedingNumber {
+            Task { await loadEpisode(number, position: 0) }
             return
         }
         Task { await retreatAcrossSeason() }
@@ -1022,10 +1112,10 @@ final class PlayerModel {
         danmakuOn.toggle()
         app.settings.danmaku = danmakuOn
         if danmakuOn {
-            danmakuTask?.cancel()
-            danmakuTask = Task { await loadDanmakuWindow() }
+            danmakuLastLoad = .distantPast
+            maybeLoadDanmaku()
         } else {
-            danmakuTask?.cancel()
+            cancelDanmaku()
             danmakuItems.removeAll()
         }
     }
@@ -1056,6 +1146,12 @@ final class PlayerModel {
         }
         guard !closed else { return }
         closed = true
+        generation += 1
+        retryTask?.cancel()
+        retryTask = nil
+        #if os(iOS)
+        outputObservation?.invalidate()
+        #endif
         wantsPlayback = false
         saveProgressNow()
         player.pause()
@@ -1107,7 +1203,14 @@ final class PlayerModel {
         #endif
     }
 
+    private func cancelDanmaku() {
+        danmakuRevision += 1
+        danmakuTask?.cancel()
+        danmakuTask = nil
+    }
+
     private func resetDanmaku() {
+        cancelDanmaku()
         danmakuPages.removeAll()
         danmakuItems.removeAll()
         danmakuLastLoad = .distantPast
@@ -1117,12 +1220,19 @@ final class PlayerModel {
 
     private func maybeLoadDanmaku() {
         guard danmakuOn, let plan, !plan.local, !plan.danmakuId.isEmpty else { return }
-        guard duration > 0, position > 0 else { return }
-        guard danmakuTask == nil || danmakuTask?.isCancelled == true else { return }
+        guard !closed, duration > position, position >= 0, danmakuTask == nil else { return }
         let start = Int(position * 1000) / 30000 * 30000
-        if danmakuPages[start] != nil { return }
-        if Date().timeIntervalSince(danmakuLastLoad) < 2 { return }
-        danmakuTask = Task { await loadDanmakuWindow(start: start) }
+        if let cached = danmakuPages[start] {
+            if danmakuItems.isEmpty { danmakuItems = cached.items }
+            return
+        }
+        guard Date().timeIntervalSince(danmakuLastLoad) >= 2 else { return }
+        let revision = danmakuRevision
+        danmakuTask = Task { [weak self] in
+            guard let self, revision == self.danmakuRevision else { return }
+            defer { if revision == self.danmakuRevision { self.danmakuTask = nil } }
+            await self.loadDanmakuWindow(start: start)
+        }
     }
 
     private func reportDanmakuFailure(_ error: Error) {
@@ -1132,15 +1242,14 @@ final class PlayerModel {
         }
     }
 
-    private func loadDanmakuWindow(start: Int? = nil) async {
-        guard danmakuOn, let plan, !plan.local, !plan.danmakuId.isEmpty else { return }
-        let window = start ?? (Int(position * 1000) / 30000 * 30000)
-        if danmakuPages[window] != nil { return }
+    private func loadDanmakuWindow(start window: Int) async {
+        guard !closed, danmakuOn, let plan, !plan.local, !plan.danmakuId.isEmpty,
+              duration > position, Int(duration * 1000) > window else { return }
         danmakuLastLoad = Date()
         let durationMs = max(Int(duration * 1000), window + 1)
         do {
             let page = try await app.api.danmaku(plan: plan, startMs: window, durationMs: durationMs)
-            guard !closed, danmakuOn, plan.danmakuId == self.plan?.danmakuId else { return }
+            guard !closed, !Task.isCancelled, danmakuOn, plan.session == self.plan?.session else { return }
             danmakuPages[window] = page
             let cutoff = position * 1000 - 12_000
             danmakuItems.removeAll { Double($0.timeMs) < cutoff }
@@ -1151,10 +1260,15 @@ final class PlayerModel {
                 for key in keys.dropLast(6) { danmakuPages.removeValue(forKey: key) }
             }
         } catch {
+            guard !Task.isCancelled, plan.session == self.plan?.session else { return }
+            let message = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if error is CancellationError || (error as? URLError)?.code == .cancelled ||
+                message == "context canceled" || message.hasSuffix(": context canceled") {
+                return
+            }
             PlayerDiagnostics.log("danmaku failed \(error.localizedDescription)")
             reportDanmakuFailure(error)
         }
-        danmakuTask = nil
     }
 }
 

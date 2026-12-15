@@ -36,8 +36,8 @@ struct LibraryView: View {
             Task { await model.load(app: app, force: true) }
         }
         .appPage()
-        .task {
-            if items.isEmpty { await model.load(app: app) }
+        .onAppear {
+            Task { await model.load(app: app, force: true) }
         }
     }
 

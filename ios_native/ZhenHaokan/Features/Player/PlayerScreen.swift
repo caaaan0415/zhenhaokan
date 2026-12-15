@@ -21,7 +21,7 @@ struct PlayerScreen: View {
             #endif
             if let model {
                 PlayerContentView(model: model, pip: pip) {
-                    model.saveProgressNow()
+                    model.close()
                     #if os(macOS)
                     app.closePlayer()
                     #else
@@ -89,6 +89,14 @@ private struct PlayerContentView: View {
             .ignoresSafeArea()
             #endif
         }
+        #if os(iOS)
+        .background {
+            SystemVolumeHost(bridge: model.systemVolume)
+                .frame(width: 2, height: 2)
+                .opacity(0.01)
+                .allowsHitTesting(false)
+        }
+        #endif
         #if os(macOS)
         .background {
             Button("返回", action: {
@@ -165,7 +173,13 @@ private struct PlayerContentView: View {
             guard !message.isEmpty else { return }
             model.app.toast.show(message, style: .error)
         }
-        .onDisappear { hideTask?.cancel() }
+        .onAppear {
+            PlayerDiagnostics.log("player view appear episode=\(model.episodeNumber)")
+        }
+        .onDisappear {
+            PlayerDiagnostics.log("player view disappear episode=\(model.episodeNumber) background=\(model.inBackgroundLog)")
+            hideTask?.cancel()
+        }
     }
 
     private func proppedLayout(_ division: FoldState.Region) -> some View {
@@ -177,9 +191,7 @@ private struct PlayerContentView: View {
             VStack(spacing: 0) {
                 ZStack(alignment: .top) {
                     videoPane(fill: true)
-                    danmakuLayer(topInset: 52, bottomInset: 6)
-                    topBar
-                        .safeAreaPadding(.top, 4)
+                    danmakuLayer(topInset: 8, bottomInset: 6)
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: top)
@@ -188,7 +200,10 @@ private struct PlayerContentView: View {
                 Color.black
                     .frame(height: hinge)
                     .accessibilityHidden(true)
-                deckControls
+                ViewThatFits(in: .vertical) {
+                    deckControls.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { deckControls }
+                }
                     .padding(.top, max(division.margins.bottom, 12))
                     .safeAreaPadding(.bottom, 8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -213,6 +228,22 @@ private struct PlayerContentView: View {
         model.controlsVisible ? 168 : 28
     }
 
+    private var topScrimOpacity: Double {
+        #if os(macOS)
+        return 0.42
+        #else
+        return 0.78
+        #endif
+    }
+
+    private var bottomScrimOpacity: Double {
+        #if os(macOS)
+        return 0.55
+        #else
+        return 0.9
+        #endif
+    }
+
     private func danmakuLayer(topInset: CGFloat, bottomInset: CGFloat) -> some View {
         DanmakuOverlay(
             items: model.danmakuItems,
@@ -230,15 +261,18 @@ private struct PlayerContentView: View {
                 .modifier(FillEdgeBleed(fullscreen: model.isFullscreen))
             LinearGradient(
                 stops: [
-                    .init(color: .black.opacity(0.78), location: 0),
+                    .init(color: .black.opacity(topScrimOpacity), location: 0),
                     .init(color: .clear, location: 0.24),
                     .init(color: .clear, location: 0.6),
-                    .init(color: .black.opacity(0.9), location: 1),
+                    .init(color: .black.opacity(bottomScrimOpacity), location: 1),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
             .modifier(FillEdgeBleed(fullscreen: model.isFullscreen))
+            #if os(macOS)
+            .opacity(model.controlsVisible ? 1 : 0)
+            #endif
             .allowsHitTesting(false)
             danmakuLayer(topInset: 56, bottomInset: overlayDanmakuBottom)
                 .safeAreaPadding(.top, 0)
@@ -338,9 +372,17 @@ private struct PlayerContentView: View {
         .accessibilityLabel(model.favorited ? "取消收藏" : "收藏")
     }
 
+    private func backAction() {
+        if model.isFullscreen {
+            toggleFullscreen()
+        } else {
+            onClose()
+        }
+    }
+
     private var topBar: some View {
         HStack(spacing: 6) {
-            Button(action: onClose) {
+            Button(action: backAction) {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(Palette.textPrimary)
@@ -363,46 +405,54 @@ private struct PlayerContentView: View {
             AirPlayButton()
                 .frame(width: 40, height: 44)
             if pip.isPossible {
-                Button {
-                    PlayerDiagnostics.log("pip button tap active=\(pip.isActive)")
-                    if !pip.toggle() {
-                        model.app.toast.show(pip.failureMessage.isEmpty ? "画中画暂不可用" : pip.failureMessage, style: .info)
-                    }
-                } label: {
-                    Image(systemName: pip.isActive ? "pip.exit" : "pip.enter")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(Palette.textPrimary)
-                        .frame(width: 40, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("画中画")
+                pipToggleButton
             }
-            Menu {
-                Button("剧集详情", systemImage: "info.circle") { showDetail = true }
-                Button("下载本集", systemImage: "arrow.down.circle") { model.downloadCurrent() }
-                Toggle("自动下一集", isOn: Binding(
-                    get: { model.autoNext },
-                    set: {
-                        model.autoNext = $0
-                        model.app.settings.autoNext = $0
-                    }
-                ))
-                Button("画面设置", systemImage: "slider.horizontal.3") { model.showPicture = true }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Palette.textPrimary)
-                    .frame(width: 40, height: 44)
-            }
-            .menuIndicator(.hidden)
-            #if os(macOS)
-            .menuStyle(.borderlessButton)
-            .buttonStyle(.plain)
-            #endif
-            .accessibilityLabel("更多")
+            overflowMenu
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
+    }
+
+    private var pipToggleButton: some View {
+        Button {
+            PlayerDiagnostics.log("pip button tap active=\(pip.isActive)")
+            if !pip.toggle() {
+                model.app.toast.show(pip.failureMessage.isEmpty ? "画中画暂不可用" : pip.failureMessage, style: .info)
+            }
+        } label: {
+            Image(systemName: pip.isActive ? "pip.exit" : "pip.enter")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Palette.textPrimary)
+                .frame(width: 40, height: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("画中画")
+    }
+
+    private var overflowMenu: some View {
+        Menu {
+            Button("剧集详情", systemImage: "info.circle") { showDetail = true }
+            Button("下载本集", systemImage: "arrow.down.circle") { model.downloadCurrent() }
+            Toggle("自动下一集", isOn: Binding(
+                get: { model.autoNext },
+                set: {
+                    model.autoNext = $0
+                    model.app.settings.autoNext = $0
+                }
+            ))
+            Button("画面设置", systemImage: "slider.horizontal.3") { model.showPicture = true }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(Palette.textPrimary)
+                .frame(width: 40, height: 44)
+        }
+        .menuIndicator(.hidden)
+        #if os(macOS)
+        .menuStyle(.borderlessButton)
+        .buttonStyle(.plain)
+        #endif
+        .accessibilityLabel("更多")
     }
 
     private func videoPane(fill: Bool) -> some View {
@@ -561,23 +611,71 @@ private struct PlayerContentView: View {
     }
 
     private var deckControls: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 14) {
+            HStack(spacing: 10) {
+                Button(action: backAction) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Palette.textPrimary)
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(Color.white.opacity(0.08)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("返回")
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(model.title)
+                        .font(.system(.subheadline, weight: .semibold))
+                        .foregroundStyle(Palette.textPrimary)
+                        .lineLimit(1)
+                    Text("第\(model.episodeNumber)集")
+                        .font(Typography.badge)
+                        .foregroundStyle(Palette.amber)
+                }
+                Spacer(minLength: 4)
+                if pip.isPossible {
+                    pipToggleButton
+                }
+                overflowMenu
+            }
+            .padding(.horizontal, Metrics.pagePadding)
+            HStack(alignment: .center, spacing: 0) {
+                VerticalGaugeSlider(
+                    systemImage: model.brightness <= 0.25 ? "sun.min.fill" : "sun.max.fill",
+                    value: model.brightness
+                ) { value in
+                    model.setBrightness(value)
+                }
+                .frame(width: 46)
+                Spacer(minLength: 0)
+                TransportControls(
+                    state: model.state,
+                    canPrevious: false,
+                    canNext: false,
+                    onPrevious: {},
+                    onNext: {},
+                    onBack10: { model.skip(-10) },
+                    onForward10: { model.skip(10) },
+                    onToggle: { model.togglePlayPause() },
+                    showsEpisodeSkip: false
+                )
+                Spacer(minLength: 0)
+                VerticalGaugeSlider(
+                    systemImage: model.volume <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                    value: model.volume
+                ) { value in
+                    model.applyVolume(value)
+                }
+                .frame(width: 46)
+            }
+            .padding(.horizontal, 6)
             PlayerScrubber(position: model.position, duration: model.duration) { value in
                 model.seek(to: value)
             }
-            TransportControls(
-                state: model.state,
-                canPrevious: model.canGoPrevious,
-                canNext: model.canGoNext,
-                onPrevious: { model.previous() },
-                onNext: { model.next() },
-                onBack10: { model.skip(-10) },
-                onForward10: { model.skip(10) },
-                onToggle: { model.togglePlayPause() }
-            )
+            .padding(.horizontal, Metrics.pagePadding)
             pillRow
+                .padding(.horizontal, Metrics.pagePadding)
         }
-        .padding(.horizontal, Metrics.pagePadding)
     }
 
     private var pillRow: some View {
@@ -743,7 +841,9 @@ private struct PlayerContentView: View {
         hideTask?.cancel()
         guard showsOverlayControls else { return }
         guard model.state == .playing else {
-            model.controlsVisible = true
+            if model.state == .paused || model.state == .failed || model.state == .ended {
+                model.controlsVisible = true
+            }
             return
         }
         hideTask = Task {
@@ -763,6 +863,45 @@ private struct PlayerContentView: View {
         #else
         _ = hidden
         #endif
+    }
+}
+
+private struct VerticalGaugeSlider: View {
+    let systemImage: String
+    let value: Double
+    let onChange: (Double) -> Void
+
+    var body: some View {
+        VStack(spacing: 7) {
+            Image(systemName: systemImage)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.textPrimary)
+            GeometryReader { proxy in
+                let height = proxy.size.height
+                let ratio = min(max(value, 0), 1)
+                ZStack(alignment: .bottom) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.18))
+                        .frame(width: 5)
+                    Capsule()
+                        .fill(Color.white.opacity(0.92))
+                        .frame(width: 5, height: max(height * ratio, 5))
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 15, height: 15)
+                        .offset(y: 7.5 - height * ratio)
+                }
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { drag in
+                            onChange(1 - min(max(drag.location.y / height, 0), 1))
+                        }
+                )
+            }
+            .frame(height: 168)
+        }
     }
 }
 

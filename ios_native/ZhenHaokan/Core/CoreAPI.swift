@@ -9,12 +9,12 @@ final class CoreAPI: @unchecked Sendable {
     private var playbackSequence = Int(Date().timeIntervalSince1970 * 1000)
     private let owner = "native-\(UUID().uuidString)"
 
-    private func nextRead() -> (session: String, sequence: Int) {
+    private func nextRead(scope: String = "") -> (session: String, sequence: Int) {
         lock.lock()
         readSequence += 1
         let value = readSequence
         lock.unlock()
-        return (owner, value)
+        return (scope.isEmpty ? owner : "\(owner):\(scope)", value)
     }
 
     private func nextPlayback() -> Int {
@@ -109,7 +109,7 @@ final class CoreAPI: @unchecked Sendable {
     }
 
     func preload(_ drama: Drama, episode: Episode, quality: Int = 0) async throws -> PlaybackPlan {
-        let read = nextRead()
+        let read = nextRead(scope: "preload")
         let data = try await client.request([
             "action": .string("preload"),
             "drama": .object(drama.payload),
@@ -205,7 +205,7 @@ final class CoreAPI: @unchecked Sendable {
     }
 
     func danmaku(plan: PlaybackPlan, startMs: Int, durationMs: Int) async throws -> DanmakuPage {
-        let read = nextRead()
+        let read = nextRead(scope: "danmaku")
         let data = try await client.request([
             "action": .string("danmaku"),
             "playbackSession": .string(plan.session),
@@ -361,16 +361,51 @@ final class CoreAPI: @unchecked Sendable {
         ])
     }
 
+    private actor ProgressQueue {
+        private var latest: [String: Date] = [:]
+        private var tails: [String: Task<Void, Never>] = [:]
+
+        func submit(_ key: String, at date: Date, send: @escaping @Sendable () async throws -> Void) async {
+            if let existing = latest[key], date <= existing { return }
+            latest[key] = date
+            let previous = tails[key]
+            let task = Task {
+                await previous?.value
+                for attempt in 0...1 {
+                    guard latest[key] == date else { return }
+                    do {
+                        try await send()
+                        return
+                    } catch {
+                        if attempt == 0 { try? await Task.sleep(for: .seconds(2)) }
+                        else {
+                            if latest[key] == date { latest[key] = nil }
+                            PlayerDiagnostics.log("progress upload failed")
+                        }
+                    }
+                }
+            }
+            tails[key] = task
+            await task.value
+            if tails[key] == task { tails[key] = nil }
+        }
+    }
+
+    private static let progressQueue = ProgressQueue()
+
     func reportProgress(_ drama: Drama, episode: Int, position: Double, duration: Double, updatedAt: Date = .now) async {
         guard drama.source == "hongguo" else { return }
-        _ = try? await client.request([
-            "action": .string("hongguoProgress"),
-            "drama": .object(drama.payload),
-            "index": .int(episode),
-            "startMs": .int(Int((position * 1000).rounded())),
-            "durationMs": .int(Int((duration * 1000).rounded())),
-            "updatedAt": .int(Int(updatedAt.timeIntervalSince1970 * 1000)),
-        ], timeout: 15)
+        let transport = client
+        await Self.progressQueue.submit(drama.id, at: updatedAt) {
+            _ = try await transport.request([
+                "action": .string("hongguoProgress"),
+                "drama": .object(drama.payload),
+                "index": .int(episode),
+                "startMs": .int(Int((position * 1000).rounded())),
+                "durationMs": .int(Int((duration * 1000).rounded())),
+                "updatedAt": .int(Int(updatedAt.timeIntervalSince1970 * 1000)),
+            ], timeout: 15)
+        }
     }
 
     func historySync() async throws -> [CloudWatch] {

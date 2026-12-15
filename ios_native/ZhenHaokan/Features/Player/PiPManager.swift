@@ -13,10 +13,29 @@ final class PiPManager: NSObject, AVPictureInPictureControllerDelegate {
     var failureMessage = ""
 
     private var controller: AVPictureInPictureController?
-    private weak var layer: AVPlayerLayer?
+    private var layer: AVPlayerLayer?
+    private var pendingLayer: AVPlayerLayer?
+    private var transitioning = false
+
+    private func finishTransition() {
+        transitioning = false
+        isActive = false
+        if let pendingLayer {
+            self.pendingLayer = nil
+            attach(layer: pendingLayer)
+        }
+    }
 
     func attach(layer newLayer: AVPlayerLayer) {
-        guard layer !== newLayer else { return }
+        guard layer !== newLayer else {
+            pendingLayer = nil
+            return
+        }
+        if transitioning || isActive || controller?.isPictureInPictureActive == true {
+            pendingLayer = newLayer
+            PlayerDiagnostics.log("pip defer layer change")
+            return
+        }
         layer = newLayer
         PlayerDiagnostics.log("pip attach layer")
         rebuild()
@@ -53,6 +72,11 @@ final class PiPManager: NSObject, AVPictureInPictureControllerDelegate {
         }
         PlayerDiagnostics.log("pip start possible=\(controller.isPictureInPicturePossible)")
         activateAudioSession()
+        guard controller.isPictureInPicturePossible else {
+            failureMessage = "画中画尚未就绪"
+            return false
+        }
+        transitioning = true
         controller.startPictureInPicture()
         return true
     }
@@ -65,8 +89,20 @@ final class PiPManager: NSObject, AVPictureInPictureControllerDelegate {
         PlaybackAudio.activate(force: false)
     }
 
-    nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
+    nonisolated func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
+        let sourceID = ObjectIdentifier(controller)
         Task { @MainActor in
+            guard let current = self.controller, ObjectIdentifier(current) == sourceID else { return }
+            transitioning = true
+            PlayerDiagnostics.log("pip will start")
+        }
+    }
+
+    nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
+        let sourceID = ObjectIdentifier(controller)
+        Task { @MainActor in
+            guard let current = self.controller, ObjectIdentifier(current) == sourceID else { return }
+            transitioning = false
             isActive = true
             failureMessage = ""
             PlayerDiagnostics.log("pip did start")
@@ -74,9 +110,11 @@ final class PiPManager: NSObject, AVPictureInPictureControllerDelegate {
     }
 
     nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
+        let sourceID = ObjectIdentifier(controller)
         Task { @MainActor in
-            isActive = false
+            guard let current = self.controller, ObjectIdentifier(current) == sourceID else { return }
             PlayerDiagnostics.log("pip did stop")
+            finishTransition()
         }
     }
 
@@ -84,8 +122,10 @@ final class PiPManager: NSObject, AVPictureInPictureControllerDelegate {
         _ controller: AVPictureInPictureController,
         failedToStartPictureInPictureWithError error: Error
     ) {
+        let sourceID = ObjectIdentifier(controller)
         Task { @MainActor in
-            isActive = false
+            guard let current = self.controller, ObjectIdentifier(current) == sourceID else { return }
+            finishTransition()
             failureMessage = "画中画启动失败：\(error.localizedDescription)"
             PlayerDiagnostics.log("pip failed: \(error.localizedDescription)")
         }
