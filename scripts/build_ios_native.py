@@ -132,11 +132,23 @@ def verify_device_app(app):
     import plistlib
     run(['codesign', '--verify', '--deep', '--strict', str(app)])
     info = plistlib.loads((app / 'Info.plist').read_bytes())
+    profile_path = app / 'embedded.mobileprovision'
+    verified = subprocess.run(
+        ['openssl', 'smime', '-verify', '-inform', 'DER', '-in', str(profile_path),
+         '-noverify', '-out', os.devnull],
+        capture_output=True,
+    )
+    if verified.returncode != 0:
+        raise SystemExit('描述文件签名无效，请在 Xcode 中重新登录账号获取描述文件。')
     profile = plistlib.loads(subprocess.check_output([
-        'security', 'cms', '-D', '-i', str(app / 'embedded.mobileprovision')]))
+        'security', 'cms', '-D', '-i', str(profile_path)]))
+    identifier = profile.get('Entitlements', {}).get('application-identifier', '')
+    bundle = info['CFBundleIdentifier']
+    if identifier.split('.', 1)[-1] != bundle:
+        raise SystemExit(f'描述文件覆盖 {identifier}，与应用标识 {bundle} 不一致。')
     if profile['ExpirationDate'] <= datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None):
         raise SystemExit('描述文件已过期，请在 Xcode 中更新签名。')
-    return info['CFBundleIdentifier']
+    return bundle
 
 
 def package_ipa(configuration):

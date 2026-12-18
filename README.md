@@ -106,6 +106,14 @@ open -n /Applications/真好看.app --args -updateDiagnostics YES
 - 官方接口受风控影响，取流失败时 App 会显示重试和换源，不伪造成功。
 
 ## 验证状态（开发快照）
+- 2026-12-18 iOS 1.5.1 构建号 35：修 34 的闪退回归。崩溃日志 `ZhenHaokan-2026-12-18-100701.ips` 显示 `EXC_BREAKPOINT`，栈为 `publishArtwork` 的闭包 → `MPMediaItemArtwork jpegDataWithSize:` → `_dispatch_assert_queue_fail`：`MPMediaItemArtwork` 的取图回调由 MediaPlayer 在后台队列调用，闭包继承了 MainActor 隔离，运行时隔离断言失败。修复为 `nonisolated static` 函数内创建 `@Sendable` 回调并以 `@unchecked Sendable` 承载图片；`MPRemoteCommandCenter` 各命令回调同样标注 `@Sendable`。iOS 编译通过并已安装 1.5.1+35。取崩溃日志用 `devicectl device copy from --domain-type systemCrashLogs`。播放与锁屏效果待真机确认。
+- 2026-12-18 iOS 1.5.1 构建号 34：修锁屏后台换集暂停与锁屏无播放信息两个问题。取流超时看门狗改为后台限次重试（每 15 秒一次、最多 6 次，日志记 `background stall retry` / `load timeout`），不再在后台直接 `pause` 并清掉播放意图；新增 `MPNowPlayingInfoCenter`（标题、集数、画质、时长、封面、播放速率、播放状态）与 `MPRemoteCommandCenter`（播放、暂停、上一集、下一集、拖动进度），关闭播放器时清空锁屏信息。iOS 模拟器与真机构建、macOS 编译均通过；真机已安装 1.5.1+34，描述文件签名有效（2026-12-25 到期）；+34 ipa 校验通过（仅 Payload / codesign 深校验 ok / arm64 / 8 框架 / UIBackgroundModes audio）。锁屏长连播效果待真机确认。
+- 2026-12-18 描述文件已恢复：Xcode 重新登录账号后自动签名生成有效描述文件（免费账号有效期至 2026-12-25），`verify_device_app` 校验证书签名、包标识与有效期通过；真机免费账号限 3 个 App，手机已有 JSCPA / 真好看 / 夏祭，故用已安装标识 `com.chenshengquan.zhenhaokan.RJ8PT64JWW` 原地升级安装到 1.5.1+33，安装并启动成功；发布 ipa 仍为标识 `com.chenshengquan.zhenhaokan`，校验通过（仅 Payload / codesign 深校验 ok / arm64 / 8 框架）。后台换集时画中画是否持续显示仍待真机确认。
+- 2026-12-18 描述文件失效导致的真机安装阻塞：本机磁盘上的 `iOS Team Provisioning Profile: com.chenshengquan.zhenhaokan` 的 CMS 签名已被历史上延长日期的逻辑破坏（原始描述文件有效期至 2026-12-14，被改成 2027-01-13），设备校验返回 0xe8008009；本机其余描述文件均已过期，Xcode 未登录 Apple ID 账号因此无法自动签名或重新下载。打包脚本 `verify_device_app` 现会校验描述文件 CMS 签名、包标识与有效期，遇到无效描述文件直接失败；iOS 1.5.1+33 产物因描述文件无效暂未留在 `dist/`，待账号恢复后重新签名打包。macOS 1.5.1+62 不受影响，已发布。
+
+- 2026-12-18 macOS 1.5.1 构建号 62、iOS 构建号 33：后台自动换集期间保留后台执行任务与 handoff 标记，直到新 item 真正进入 playing 或 8 秒超时；旧集结束通知在 loading/ended 状态被忽略，防止重复触发下一次切集；后台暂停自愈只在自动切集宽限期内触发。真机日志确认此前画中画消失属系统单独停止（`pip did stop`），播放器未关闭、音频未中断。双端编译及 native/core 全部 Go 测试通过；线上清单回读为 1.5.1 构建号 62；+33 ipa 校验通过（仅 Payload / codesign 深校验 ok / arm64 / 8 框架）。锁屏连播的画中画持续显示效果待真机验收。
+
+- 2026-12-18 开发快照：后台自动下一集切换期间保留后台执行任务和 handoff 标记，直到新 item 真正进入 playing 或 8 秒超时；旧集结束通知在 loading/ended 状态被忽略，防重复触发下一次切集；后台暂停自愈只在自动切集宽限期、播放速率为 0 且新 item 位于开头时触发。双端编译及 native/core 全部 Go 测试通过；手机当前锁定，画中画小窗关闭原因与本次修复效果尚未真机验收。
 
 - 2026-12-15 开发快照：弹幕、下一集预加载与普通读取使用独立会话；正常取消不再显示弹幕失败提示。用 Swift 生成的会话标识验证 Go 并发读取和同类取消，弹幕相关测试、iOS 模拟器与 macOS 编译通过。首播慢网场景待真机验证。
 

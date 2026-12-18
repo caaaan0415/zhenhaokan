@@ -3,6 +3,7 @@ import Foundation
 import SwiftUI
 
 #if os(iOS)
+import MediaPlayer
 import UIKit
 #endif
 
@@ -104,10 +105,17 @@ final class PlayerModel {
     private var wantsPlayback = false
     private var handoffPending = false
     private var handoffDeadline = Date.distantPast
+    private var handoffGeneration = 0
+    private var handoffTask: Task<Void, Never>?
+    #if os(iOS)
+    private var handoffBackgroundHold: PlaybackBackgroundHold?
+    #endif
     private var retryTask: Task<Void, Never>?
     private var danmakuRevision = 0
     #if os(iOS)
     private var outputObservation: NSKeyValueObservation?
+    private var artwork: MPMediaItemArtwork?
+    private var nowPlayingStamp = Date.distantPast
     #endif
 
     init(session: PlayerSession, app: AppModel) {
@@ -177,6 +185,9 @@ final class PlayerModel {
         configureAudio()
         saveOriginalBrightness()
         configureObservers()
+        #if os(iOS)
+        configureRemoteCommands()
+        #endif
         await loadEpisode(episodeNumber, position: startPosition)
     }
 
@@ -337,8 +348,16 @@ final class PlayerModel {
         switch status {
         case .playing:
             handoffDeadline = .distantPast
+            handoffPending = false
+            handoffTask?.cancel()
+            handoffTask = nil
+            #if os(iOS)
+            handoffBackgroundHold?.end()
+            handoffBackgroundHold = nil
+            #endif
             loadWatchdog?.cancel()
             if state != .failed { state = .playing }
+            updateNowPlaying(force: true)
         case .waitingToPlayAtSpecifiedRate:
             if state != .failed { state = .buffering }
         case .paused:
@@ -356,6 +375,7 @@ final class PlayerModel {
             if state != .failed && state != .ended && state != .loading && state != .buffering {
                 state = .paused
             }
+            updateNowPlaying(force: true)
         @unknown default:
             break
         }
@@ -493,6 +513,10 @@ final class PlayerModel {
             persist(force: true)
             schedulePreload(quality: requestedQuality)
             maybeLoadDanmaku()
+            #if os(iOS)
+            publishArtwork()
+            #endif
+            updateNowPlaying(force: true)
         } catch {
             guard current == generation else { return }
             PlayerDiagnostics.log("load failed episode=\(number) error=\(error.localizedDescription)")
@@ -594,17 +618,35 @@ final class PlayerModel {
         loadWatchdog?.cancel()
         let current = generation
         loadWatchdog = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 25_000_000_000)
-            guard !Task.isCancelled, let self else { return }
-            guard self.generation == current, !self.closed, self.player.timeControlStatus != .playing,
-                  self.state == .buffering || self.state == .loading else { return }
-            guard self.player.currentItem?.status != .readyToPlay || self.duration == 0 else { return }
-            self.wantsPlayback = false
-            self.resumeOnForeground = false
-            self.player.pause()
-            self.error = "取流超时，请重试或切换片源"
-            self.state = .failed
-            self.controlsVisible = true
+            var retries = 0
+            var stalled = false
+            while true {
+                try? await Task.sleep(nanoseconds: stalled ? 15_000_000_000 : 25_000_000_000)
+                guard !Task.isCancelled, let self else { return }
+                guard self.generation == current, !self.closed, self.wantsPlayback else { return }
+                if self.player.timeControlStatus == .playing {
+                    stalled = false
+                    continue
+                }
+                guard self.state == .buffering || self.state == .loading else { continue }
+                guard self.player.currentItem?.status != .readyToPlay || self.duration == 0 else { continue }
+                stalled = true
+                if self.inBackground, retries < 6 {
+                    retries += 1
+                    PlayerDiagnostics.log("background stall retry=\(retries) episode=\(self.episodeNumber) state=\(self.state)")
+                    self.player.playImmediately(atRate: Float(self.rate > 0 ? self.rate : 1))
+                    continue
+                }
+                PlayerDiagnostics.log("load timeout episode=\(self.episodeNumber) background=\(self.inBackground) retries=\(retries)")
+                self.wantsPlayback = false
+                self.resumeOnForeground = false
+                self.player.pause()
+                self.error = "取流超时，请重试或切换片源"
+                self.state = .failed
+                self.controlsVisible = true
+                self.updateNowPlaying(force: true)
+                return
+            }
         }
     }
 
@@ -723,6 +765,7 @@ final class PlayerModel {
         if duration > 0 {
             maybeLoadDanmaku()
         }
+        updateNowPlaying()
         if Date().timeIntervalSince(lastPersist) > 8 {
             persist()
         }
@@ -733,12 +776,13 @@ final class PlayerModel {
     }
 
     private func handleEnded() {
-        guard !closed else { return }
+        guard !closed, state != .loading, state != .ended else { return }
         PlayerDiagnostics.log("ended episode=\(episodeNumber) background=\(inBackground) wants=\(wantsPlayback) state=\(state)")
         persist(force: true)
         reportProgress()
-        handoffPending = autoNext && inBackground
         if autoNext, let nextNumber = followingNumber {
+            handoffGeneration += 1
+            handoffPending = inBackground
             if let prepared = takePrepared(episode: nextNumber) {
                 playPrepared(prepared)
             } else {
@@ -749,9 +793,13 @@ final class PlayerModel {
             return
         }
         if autoNext {
+            handoffGeneration += 1
+            handoffPending = inBackground
             Task { await continueAcrossSeason() }
             return
         }
+        handoffPending = false
+        handoffDeadline = .distantPast
         wantsPlayback = false
         state = .ended
         controlsVisible = true
@@ -788,6 +836,11 @@ final class PlayerModel {
 
     private func playPrepared(_ prepared: PreparedEpisode) {
         guard !closed else { return }
+        #if os(iOS)
+        handoffBackgroundHold?.end()
+        handoffBackgroundHold = inBackground ? PlaybackAudio.hold("zhenhaokan.prepared-handoff") : nil
+        #endif
+        let completedHandoff = handoffGeneration
         generation += 1
         loadTask?.cancel()
         let previousSession = plan?.session ?? ""
@@ -804,14 +857,36 @@ final class PlayerModel {
         duration = 0
         player.replaceCurrentItem(with: prepared.item)
         attachItem(prepared.item)
-        startPlayback()
         state = .buffering
+        if handoffPending && inBackground {
+            handoffDeadline = Date().addingTimeInterval(6)
+        }
+        startPlayback()
         controlsVisible = false
-        PlayerDiagnostics.log("advance episode=\(prepared.episode) background=\(inBackground)")
+        PlayerDiagnostics.log("advance episode=\(prepared.episode) background=\(inBackground) handoff=\(completedHandoff)")
+        handoffTask?.cancel()
+        if handoffPending && inBackground {
+            handoffDeadline = Date().addingTimeInterval(6)
+            handoffTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(8))
+                guard let self, !Task.isCancelled else { return }
+                self.handoffPending = false
+                self.handoffDeadline = .distantPast
+                #if os(iOS)
+                self.handoffBackgroundHold?.end()
+                self.handoffBackgroundHold = nil
+                #endif
+                self.handoffTask = nil
+            }
+        } else {
+            handoffPending = false
+            handoffDeadline = .distantPast
+        }
         startLoadWatchdog()
         persist(force: true)
         schedulePreload(quality: prepared.quality)
         maybeLoadDanmaku()
+        updateNowPlaying(force: true)
         let session = previousSession
         Task {
             if !session.isEmpty {
@@ -874,6 +949,7 @@ final class PlayerModel {
             state = .playing
         }
         controlsVisible = true
+        updateNowPlaying(force: true)
     }
 
     func playIfPaused() {
@@ -881,6 +957,124 @@ final class PlayerModel {
         startPlayback()
         state = .playing
     }
+
+    func updateNowPlaying(force: Bool = false) {
+        #if os(iOS)
+        guard !closed else { return }
+        if !force, Date().timeIntervalSince(nowPlayingStamp) < 1 { return }
+        nowPlayingStamp = Date()
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: title,
+            MPMediaItemPropertyArtist: "\(episodeLabel) · \(qualityLabel)",
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
+            MPNowPlayingInfoPropertyPlaybackRate: state == .playing ? rate : 0,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
+        ]
+        if duration > 0 {
+            info[MPMediaItemPropertyPlaybackDuration] = duration
+        }
+        if let artwork {
+            info[MPMediaItemPropertyArtwork] = artwork
+        }
+        let center = MPNowPlayingInfoCenter.default()
+        center.nowPlayingInfo = info
+        center.playbackState = state == .playing || state == .buffering ? .playing : .paused
+        #else
+        _ = force
+        #endif
+    }
+
+    #if os(iOS)
+    private struct ArtworkBox: @unchecked Sendable {
+        let image: UIImage
+    }
+
+    private func publishArtwork() {
+        guard artwork == nil else { return }
+        let target = drama
+        Task { [weak self] in
+            guard let info = try? await self?.app.api.cover(target), !info.path.isEmpty,
+                  let image = UIImage(contentsOfFile: info.path) else { return }
+            guard let self else { return }
+            self.artwork = Self.artwork(box: ArtworkBox(image: image))
+            self.updateNowPlaying(force: true)
+        }
+    }
+
+    nonisolated private static func artwork(box: ArtworkBox) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: box.image.size) { @Sendable _ in box.image }
+    }
+
+    private func configureRemoteCommands() {
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.removeTarget(nil)
+        center.pauseCommand.removeTarget(nil)
+        center.togglePlayPauseCommand.removeTarget(nil)
+        center.nextTrackCommand.removeTarget(nil)
+        center.previousTrackCommand.removeTarget(nil)
+        center.changePlaybackPositionCommand.removeTarget(nil)
+        center.playCommand.addTarget { @Sendable [weak self] _ in
+            Task { @MainActor in self?.resumeFromControl() }
+            return .success
+        }
+        center.pauseCommand.addTarget { @Sendable [weak self] _ in
+            Task { @MainActor in self?.pauseFromControl() }
+            return .success
+        }
+        center.togglePlayPauseCommand.addTarget { @Sendable [weak self] _ in
+            Task { @MainActor in self?.togglePlayPause() }
+            return .success
+        }
+        center.nextTrackCommand.isEnabled = true
+        center.nextTrackCommand.addTarget { @Sendable [weak self] _ in
+            Task { @MainActor in self?.next() }
+            return .success
+        }
+        center.previousTrackCommand.isEnabled = true
+        center.previousTrackCommand.addTarget { @Sendable [weak self] _ in
+            Task { @MainActor in self?.previous() }
+            return .success
+        }
+        center.changePlaybackPositionCommand.isEnabled = true
+        center.changePlaybackPositionCommand.addTarget { @Sendable [weak self] event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            let target = event.positionTime
+            Task { @MainActor in self?.seek(to: target) }
+            return .success
+        }
+    }
+
+    private func resumeFromControl() {
+        guard !closed else { return }
+        PlayerDiagnostics.log("remote play state=\(state) background=\(inBackground)")
+        if state == .ended {
+            Task { await loadEpisode(episodeNumber, position: 0) }
+            return
+        }
+        handoffDeadline = .distantPast
+        handoffPending = false
+        startPlayback()
+        state = .playing
+        updateNowPlaying(force: true)
+    }
+
+    private func pauseFromControl() {
+        guard state == .playing || state == .buffering else { return }
+        PlayerDiagnostics.log("remote pause background=\(inBackground)")
+        wantsPlayback = false
+        resumeOnForeground = false
+        handoffDeadline = .distantPast
+        player.pause()
+        state = .paused
+        persist(force: true)
+        updateNowPlaying(force: true)
+    }
+
+    private func clearNowPlaying() {
+        artwork = nil
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+    #endif
 
     func seek(to seconds: Double) {
         let target = min(max(seconds, 0), duration > 0 ? duration : seconds)
@@ -890,6 +1084,7 @@ final class PlayerModel {
         danmakuItems.removeAll()
         danmakuLastLoad = .distantPast
         maybeLoadDanmaku()
+        updateNowPlaying(force: true)
     }
 
     func skip(_ delta: Double) {
@@ -1149,8 +1344,13 @@ final class PlayerModel {
         generation += 1
         retryTask?.cancel()
         retryTask = nil
+        handoffTask?.cancel()
+        handoffTask = nil
         #if os(iOS)
+        handoffBackgroundHold?.end()
+        handoffBackgroundHold = nil
         outputObservation?.invalidate()
+        clearNowPlaying()
         #endif
         wantsPlayback = false
         saveProgressNow()
