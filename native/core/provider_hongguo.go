@@ -16,6 +16,10 @@ import (
 
 const hongguoBaseURL = "https://hongguoduanju.com"
 
+// hongguoContentTypeAlbum 是合集类短剧的内容类型；它们的集数与更新状态在
+// album_info 里，卡片顶层没有。
+const hongguoContentTypeAlbum = "1003"
+
 func (d *Downloader) fetchHongguoDramas(ctx context.Context) ([]Drama, error) {
 	initialized := hongguoCatalogInitialized(d.hongguoCatalogSnapshot())
 	dramas, appErr := d.fetchHongguoAppCatalog(ctx)
@@ -284,10 +288,20 @@ func hongguoDramaFromAny(v any, category string) Drama {
 	intro := firstNonEmpty(mapString(vd, "series_intro", "video_desc"), mapString(m, "series_intro"))
 	count := firstNonEmpty(mapString(vd, "episode_cnt"), mapString(m, "episode_cnt"))
 	remark := firstNonEmpty(mapString(vd, "episode_right_text"), mapString(m, "episode_right_text"))
+	status := mapString(vd, "series_status")
+	if mapString(vd, "content_type") == hongguoContentTypeAlbum || mapString(m, "content_type") == hongguoContentTypeAlbum {
+		if info := nestedMap(vd, "album_info"); info != nil {
+			count = firstNonEmpty(count, mapString(info, "episode_cnt"))
+			if remark == "" {
+				remark = hongguoAlbumRemark(info)
+			}
+			status = firstNonEmpty(status, mapString(info, "series_status"))
+		}
+	}
 	releaseStatus := releaseStatusFromRemark(remark)
-	if mapString(vd, "series_status") == "1" {
+	if status == "1" {
 		releaseStatus = "finished"
-	} else if mapString(vd, "series_status") == "0" {
+	} else if status == "0" {
 		releaseStatus = "ongoing"
 	}
 	if remark == "" && count != "" {
@@ -315,6 +329,18 @@ func hongguoDramaFromAny(v any, category string) Drama {
 		genre = tags[0]
 	}
 	return Drama{ID: providerDramaID(sourceHongguo, sourceID), Source: sourceHongguo, SourceID: sourceID, Title: title, Name: title, Desc: intro, Intro: intro, Cover: cover, CoverURL: cover, CategoryName: firstNonEmpty(genre, category), ChannelName: "红果", Remark: remark, TotalEpisode: count, EpisodeCount: count, Tags: tags, ReleaseStatus: releaseStatus, Score: mapString(vd, "score"), Views: mapString(vd, "series_play_cnt", "play_cnt"), Heat: hongguoHeat(vd), OnlineDate: hongguoOnlineDate(vd, time.Now())}
+}
+
+// hongguoAlbumRemark 取合集 album_info 里的更新状态文案（如「更新至15集」）。
+func hongguoAlbumRemark(info map[string]any) string {
+	for _, value := range anyList(info["sub_title_list"]) {
+		if label, ok := value.(string); ok {
+			if label = strings.TrimSpace(label); label != "" {
+				return label
+			}
+		}
+	}
+	return ""
 }
 
 func nestedMap(v any, keys ...string) map[string]any {

@@ -16,29 +16,31 @@ func (downloader *Downloader) resolveHongguoAppMedia(ctx context.Context, videoI
 	if !hongguoNumericID.MatchString(videoID) {
 		return providerMedia{}, errors.New("红果视频 ID 无效")
 	}
-	payload := hongguoPlaybackPayload(videoID)
 	var lastErr error
-	if media, err := downloader.resolveHongguoMobileV5Media(ctx, videoID); err == nil {
-		return media, nil
-	} else {
-		lastErr = err
-	}
-	for _, path := range []string{hongguoPlaybackMultiPath, hongguoPlaybackPath, hongguoPlaybackDefaultPath} {
-		result, err := downloader.hongguoAppRequest(ctx, http.MethodPost, path, nil, payload)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		media, err := hongguoAppMediaFromResult(result, videoID)
-		if err == nil {
+	// 普通短剧是 1004，合集里的单条 PUGC 视频是 1001；两种内容键都试一遍。
+	for _, contentType := range []string{"1004", "1001"} {
+		if media, err := downloader.resolveHongguoMobileV5Media(ctx, videoID, contentType); err == nil {
 			return media, nil
+		} else {
+			lastErr = err
 		}
-		lastErr = err
+		for _, path := range []string{hongguoPlaybackMultiPath, hongguoPlaybackPath, hongguoPlaybackDefaultPath} {
+			result, err := downloader.hongguoAppRequest(ctx, http.MethodPost, path, nil, hongguoPlaybackPayload(videoID, contentType))
+			if err != nil {
+				lastErr = err
+				continue
+			}
+			media, err := hongguoAppMediaFromResult(result, videoID)
+			if err == nil {
+				return media, nil
+			}
+			lastErr = err
+		}
 	}
 	return providerMedia{}, lastErr
 }
 
-func hongguoPlaybackPayload(videoID string) map[string]any {
+func hongguoPlaybackPayload(videoID, contentType string) map[string]any {
 	return map[string]any{
 		"biz_param": map[string]any{
 			"detail_page_version":       0,
@@ -52,7 +54,7 @@ func hongguoPlaybackPayload(videoID string) map[string]any {
 			"video_platform":            1024,
 		},
 		"dr_scene":           "player",
-		"mixed_video_id_map": map[string]any{"1004": []string{videoID}},
+		"mixed_video_id_map": map[string]any{contentType: []string{videoID}},
 	}
 }
 

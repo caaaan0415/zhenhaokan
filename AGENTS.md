@@ -11,7 +11,7 @@
 | `native/` | Go 核心（`core`）、FFI 入口（`bridge`）、站源模块运行时（`modulecore`）、更新助手（`cmd/macos_updater`） |
 | `native/modulecore/bundled/` | 随包发布的 JS 站源模块，一个目录一个模块 |
 | `ios/DuanjuCore/` | 由 `native/core` 编出的 `DuanjuCore.xcframework`，iOS 应用链接它（生成物，不入库） |
-| `scripts/` | 构建、打包、上传和收尾同步脚本 |
+| `scripts/` | 构建、打包、上传和收尾检查脚本 |
 
 Flutter / Android / Windows / Linux / Web 版本不在本目录，不要再往这里放。
 
@@ -22,7 +22,9 @@ Flutter / Android / Windows / Linux / Web 版本不在本目录，不要再往�
 - 真机安装：`python3 scripts/build_ios_native.py --device --install`（需要手机解锁并信任本机）。
 - 没有在对应平台上实际跑通的改动，要在回复和 README 里明确标注是开发快照，不能写成已验收。
 
-## 任务收尾同步
+## 任务收尾检查
+
+本目录是唯一源码目录，不再生成 `../guoapp` 镜像，也不再生成源码压缩包。构建缓存和产物只放在 `.work/` 与 `dist/`，源码树里不要留 `.app`。
 
 每次完成开发、修复或文档修改后，在最终回复之前执行：
 
@@ -30,9 +32,9 @@ Flutter / Android / Windows / Linux / Web 版本不在本目录，不要再往�
 python3 scripts/finish_task.py --message "本次实际完成的变更"
 ```
 
-脚本把干净源码同步到同级 `../guoapp`，并生成 `真果·鉴-YYYYMMDDHHMM.zip`；只同步 `native`、`scripts`、`ios_native`、`macos_native` 和根目录的文档，跳过构建产物、缓存、第三方框架和个人配置。完成后用 `python3 scripts/sync_source.py --check` 确认一致，不一致先处理原因，不要声称已完成。
+脚本校验 `native`、`scripts`、`ios_native`、`macos_native` 和根目录文档的必要文件是否齐备，并检查源码目录内没有残留构建产物（`.app`、`.ipa`、`.dmg`、`.framework`、`.log`、`.zip` 等）。可以单独用 `python3 scripts/sync_source.py --check` 复查；校验不通过先处理原因，不要声称已完成。
 
-新增源码目录或构建输入时，同步维护 `scripts/sync_source.py` 里的收录规则和必需文件列表；`../guoapp` 已有 `.git` 时原样保留，不读取、不修改、不删除。
+新增源码目录或构建输入时，同步维护 `scripts/sync_source.py` 里的收录规则和必需文件列表。
 
 ## GitHub 与更新发布
 
@@ -63,7 +65,7 @@ python3 scripts/finish_task.py --message "本次实际完成的变更"
 
 - 播放主链路是 mobileV5：先用 `ensureHongguoMobileV5Device` 注册独立设备，再请求 `https://api5-normal-sinfonlinea.fqnovel.com/novel/player/multi_video_model/player/v1`；query 用 `74332` / `7.4.3.32` / `channel=update_64` / `pv_player=74332`，带普通 JSON body，并必须保留 `X-Helios` 和 `X-Medusa`（删掉任一个服务端就返回 200 空正文）。空包时再依次试 `sinfonlineb/player/v1` 和 preload。
 - 目录、详情和搜索仍用 `73932` / `7.3.9.32` / `xiaomi_8662_64` 那套签名（`signHongguoPlayerRequest` / `signHongguoRegisteredRequest`），不要改成播放期参数，也不要去掉签名。
-- 红果搜索是 `GET /reading/bookapi/search/tab/v/`，`tab_type=29`，和详情共用已注册设备。
-- `1004` 只作为 `mixed_video_id_map` 的键，不要写成顶层 `content_type`。
+- 红果搜索是 `GET /reading/bookapi/search/tab/v/`，和详情共用已注册设备；剧集 tab `tab_type=29` 与短剧/综合 tab `tab_type=11` 各取一次合并，合集类内容（`content_type=1003`）只出现在 tab 11。合集详情用 `POST /novel/player/album_detail/v1/` 取分集（`video_detail` 对合集只回全 0 集）。
+- `1004`（普通短剧）和 `1001`（合集里的单条 PUGC 视频）只作为 `mixed_video_id_map` 的键，不要写成顶层 `content_type`。
 - 官网只在 `publicVideoSeo` 对上当前这一集时用该集自己的公开地址，没有就保持失败，不要拿别的集冒充。
 - 红果的 CENC 加密视频由 FFmpegKit 先解到缓存再交给 AVPlayer，首次播放会有短暂准备。

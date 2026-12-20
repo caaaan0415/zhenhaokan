@@ -1,11 +1,7 @@
 import argparse
 import fnmatch
-import hashlib
 import os
-import shutil
-import stat
 import sys
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,6 +32,9 @@ EXCLUDED_PATHS = {
     'macos_native/Frameworks',
     'macos_native/ZhenHaokanMac/Updater',
 }
+SOURCE_ASSETS = {
+    'native/core/hongguo_f13_blob.gz',
+}
 REQUIRED_FILES = {
     'AGENTS.md', 'README.md', 'LICENSE',
     'native/go.mod', 'native/go.sum', 'native/bridge/main.go', 'native/cmd/macos_updater/main.go',
@@ -51,15 +50,14 @@ REQUIRED_FILES = {
 
 
 @dataclass(frozen=True)
-class SyncResult:
+class SourceReport:
     files: int
     total_bytes: int
-    updated: tuple[str, ...]
-    removed: tuple[str, ...]
+    strays: tuple[str, ...]
 
     @property
     def changed(self):
-        return bool(self.updated or self.removed)
+        return bool(self.strays)
 
 
 def excluded(relative):
@@ -100,123 +98,68 @@ def source_files(source):
             selected[relative] = path
     missing = REQUIRED_FILES - {path.as_posix() for path in selected}
     if missing:
-        raise ValueError('源码缺少必要文件，未执行同步：' + ', '.join(sorted(missing)))
+        raise ValueError('源码缺少必要文件：' + ', '.join(sorted(missing)))
     return selected
 
 
-def digest(path):
-    checksum = hashlib.sha256()
-    with path.open('rb') as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b''):
-            checksum.update(block)
-    return checksum.digest()
-
-
-def same_file(source, destination):
-    first, second = source.stat(), destination.stat()
-    return (
-        first.st_size == second.st_size
-        and stat.S_IMODE(first.st_mode) == stat.S_IMODE(second.st_mode)
-        and digest(source) == digest(destination)
-    )
-
-
-def inspect_destination(destination, selected):
-    directories = {parent for path in selected for parent in path.parents if parent != Path('.')}
-    existing = set()
-    removed = []
-
-    def visit(directory):
-        for entry in sorted(directory.iterdir()):
-            relative = entry.relative_to(destination)
-            if relative == Path('.git'):
+def stray_artifacts(source):
+    strays = []
+    for directory, folders, files in os.walk(source, followlinks=False):
+        base = Path(directory)
+        if base == source:
+            folders[:] = sorted(name for name in folders if name in SOURCE_DIRECTORIES)
+        else:
+            kept = []
+            for name in sorted(folders):
+                relative = (base / name).relative_to(source)
+                if name in EXCLUDED_DIRECTORIES or relative.as_posix() in EXCLUDED_PATHS:
+                    continue
+                if any(fnmatch.fnmatchcase(part.lower(), pattern) for part in relative.parts for pattern in EXCLUDED_PATTERNS):
+                    strays.append(relative.as_posix())
+                    continue
+                kept.append(name)
+            folders[:] = kept
+        for name in sorted(files):
+            path = base / name
+            if path.is_symlink() or not path.is_file():
                 continue
-            if relative in directories and entry.is_dir() and not entry.is_symlink():
-                visit(entry)
-            elif relative in selected and entry.is_file() and not entry.is_symlink():
-                existing.add(relative)
-            else:
-                removed.append(relative)
-
-    if destination.exists():
-        visit(destination)
-    updated = [
-        relative for relative, source in sorted(selected.items())
-        if relative not in existing or not same_file(source, destination / relative)
-    ]
-    return updated, removed
+            relative = path.relative_to(source)
+            if relative.as_posix() in EXCLUDED_PATHS or relative.as_posix() in SOURCE_ASSETS:
+                continue
+            if base == source and name not in SOURCE_FILES:
+                continue
+            if any(fnmatch.fnmatchcase(part.lower(), pattern) for part in relative.parts for pattern in EXCLUDED_PATTERNS):
+                strays.append(relative.as_posix())
+    return tuple(sorted(strays))
 
 
-def copy_source(source, destination):
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary_name = tempfile.mkstemp(prefix='.source-sync-', dir=destination.parent)
-    os.close(descriptor)
-    temporary = Path(temporary_name)
-    try:
-        shutil.copy2(source, temporary)
-        os.replace(temporary, destination)
-    finally:
-        temporary.unlink(missing_ok=True)
-
-
-def synchronize(source, destination, check=False):
-    if destination.is_symlink():
-        raise ValueError('同步目标不能是符号链接')
-    source, destination = source.resolve(), destination.resolve()
-    if source == destination or source in destination.parents or destination in source.parents:
-        raise ValueError('源码目录与同步目标必须互不包含，不能向自身同步')
-    if destination.exists() and not destination.is_dir():
-        raise ValueError('同步目标必须是目录')
+def inspect_source(source):
     selected = source_files(source)
-    updated, removed = inspect_destination(destination, selected)
-    if not check:
-        destination.mkdir(parents=True, exist_ok=True)
-        for relative in removed:
-            path = destination / relative
-            if path.is_dir() and not path.is_symlink():
-                shutil.rmtree(path)
-            else:
-                path.unlink()
-        for relative in updated:
-            copy_source(selected[relative], destination / relative)
-        pending, unexpected = inspect_destination(destination, selected)
-        if pending or unexpected:
-            raise ValueError('同步后校验未通过，请重新执行同步')
-    return SyncResult(
-        files=len(selected), total_bytes=sum(path.stat().st_size for path in selected.values()),
-        updated=tuple(path.as_posix() for path in updated),
-        removed=tuple(path.as_posix() for path in removed),
+    return SourceReport(
+        files=len(selected),
+        total_bytes=sum(path.stat().st_size for path in selected.values()),
+        strays=stray_artifacts(source),
     )
 
 
 def main():
     source = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(
-        description='将可发布的纯源码同步到 ../guoapp，不执行任何 Git 操作。'
+        description='校验单一源码目录的完整性：必要文件齐备，且没有残留构建产物。不执行任何 Git 操作。'
     )
-    parser.add_argument('--destination', type=Path, default=source.parent / 'guoapp', help='覆盖默认同步目标')
-    parser.add_argument('--check', action='store_true', help='只检查是否一致，不修改文件')
+    parser.add_argument('--check', action='store_true', help='只检查，不修改文件')
     options = parser.parse_args()
-    destination = options.destination.expanduser()
-    if destination.resolve() == source:
-        print('当前已在发布源码目录，跳过向自身同步；需要另一份镜像时指定 --destination。')
-        return 0
     try:
-        result = synchronize(source, destination, check=options.check)
+        report = inspect_source(source)
     except (OSError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 2
-    if options.check:
-        print('源码需要同步。' if result.changed else f'源码一致：{result.files} 个文件。')
-    else:
-        print(f'已同步 {result.files} 个源码文件（{result.total_bytes / 1024:.1f} KB），'
-              f'更新 {len(result.updated)} 个，清理 {len(result.removed)} 项。')
-    print('目标：' + str(destination.resolve()))
-    if options.check and result.changed:
-        for name in result.updated[:10]:
-            print('待更新：' + name)
-        for name in result.removed[:10]:
-            print('待清理：' + name)
+    print(f'源码完整：{report.files} 个文件，{report.total_bytes / 1024:.1f} KB。')
+    print('源码目录：' + str(source))
+    if report.strays:
+        print('残留构建产物：')
+        for name in report.strays[:20]:
+            print('  ' + name)
         return 1
     return 0
 

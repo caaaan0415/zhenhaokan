@@ -22,6 +22,7 @@ const (
 	hongguoSearchNameCount    = 50
 	hongguoSearchPageSize     = 10
 	hongguoSearchSeriesTab    = "29"
+	hongguoSearchShortPlayTab = "11"
 	hongguoSearchTabPath      = "/reading/bookapi/search/tab/v/"
 )
 
@@ -163,14 +164,16 @@ func (downloader *Downloader) fetchHongguoSearch(ctx context.Context, keyword st
 	pageCtx, cancel := context.WithTimeout(ctx, hongguoSearchPageTimeout)
 	defer cancel()
 	page, pageErr := downloader.fetchHongguoSearchPage(pageCtx, keyword, 1)
+	shortPlay, shortPlayErr := downloader.fetchHongguoSearchShortPlayPage(pageCtx, keyword)
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return hongguoSearchEntry{}, ctx.Err()
 	}
-	if pageErr != nil && namesErr != nil || len(page.Dramas)+len(names) == 0 && (pageErr != nil || namesErr != nil) {
-		return hongguoSearchEntry{}, errors.Join(pageErr, namesErr)
+	if pageErr != nil && shortPlayErr != nil && namesErr != nil ||
+		len(page.Dramas)+len(shortPlay.Dramas)+len(names) == 0 && (pageErr != nil || shortPlayErr != nil || namesErr != nil) {
+		return hongguoSearchEntry{}, errors.Join(pageErr, shortPlayErr, namesErr)
 	}
-	entry := hongguoSearchEntry{Dramas: make([]Drama, 0, len(page.Dramas)+len(names)), Total: page.Total, HasMore: page.HasMore}
-	for _, batch := range [][]Drama{page.Dramas, names} {
+	entry := hongguoSearchEntry{Dramas: make([]Drama, 0, len(page.Dramas)+len(shortPlay.Dramas)+len(names)), Total: page.Total, HasMore: page.HasMore}
+	for _, batch := range [][]Drama{page.Dramas, shortPlay.Dramas, names} {
 		entry.Dramas = mergeHongguoSearchDramas(entry.Dramas, batch)
 	}
 	reportHongguoSearchProgress(ctx, entry)
@@ -197,6 +200,12 @@ func (downloader *Downloader) fetchHongguoSearch(ctx context.Context, keyword st
 		entry.Warning = "红果综合搜索暂不可用，已保留名称匹配结果，可重试"
 	} else if namesErr != nil {
 		entry.Warning = "红果名称检索暂不可用，结果可能缺少部分剧集，可重试"
+	}
+	if shortPlayErr != nil {
+		if entry.Warning != "" {
+			entry.Warning += "；"
+		}
+		entry.Warning += "红果短剧搜索暂不可用，结果可能缺少合集类剧集，可重试"
 	}
 	if seasonsLimited {
 		if entry.Warning != "" {
@@ -328,6 +337,27 @@ func (downloader *Downloader) fetchHongguoSearchPage(ctx context.Context, keywor
 		client.searchIDs[keyword] = searchID
 		client.mu.Unlock()
 	}
+	return parseHongguoSearchTab(tab)
+}
+
+// fetchHongguoSearchShortPlayPage 读取短剧/综合 tab。合集（content_type 1003）
+// 类剧集只出现在这个 tab，剧集 tab 里没有它们。
+func (downloader *Downloader) fetchHongguoSearchShortPlayPage(ctx context.Context, keyword string) (hongguoSearchEntry, error) {
+	query := url.Values{"query": {keyword}, "offset": {"0"}, "count": {strconv.Itoa(hongguoSearchPageSize)}, "tab_type": {hongguoSearchShortPlayTab}}
+	result, err := downloader.hongguoAppRequest(ctx, http.MethodGet, hongguoSearchTabPath, query, nil)
+	if err != nil {
+		return hongguoSearchEntry{}, err
+	}
+	for _, item := range anyList(result["search_tabs"]) {
+		candidate, _ := item.(map[string]any)
+		if mapString(candidate, "tab_type") == hongguoSearchShortPlayTab {
+			return parseHongguoSearchTab(candidate)
+		}
+	}
+	return hongguoSearchEntry{}, errors.New("红果搜索未返回有效结果")
+}
+
+func parseHongguoSearchTab(tab map[string]any) (hongguoSearchEntry, error) {
 	cells := anyList(tab["data"])
 	entry := hongguoSearchEntry{Dramas: make([]Drama, 0, len(cells)), HasMore: tab["has_more"] == true}
 	seen := make(map[string]bool, len(cells))

@@ -24,7 +24,7 @@ const (
 	hongguoMobileV5OSVersion   = "12"
 )
 
-func hongguoMobileV5Payload(videoID string) map[string]any {
+func hongguoMobileV5Payload(videoID, contentType string) map[string]any {
 	return map[string]any{
 		"biz_param": map[string]any{
 			"detail_page_version":       0,
@@ -38,7 +38,7 @@ func hongguoMobileV5Payload(videoID string) map[string]any {
 			"video_platform":            1024,
 		},
 		"dr_scene":           "player",
-		"mixed_video_id_map": map[string]any{"1004": []string{videoID}},
+		"mixed_video_id_map": map[string]any{contentType: []string{videoID}},
 	}
 }
 
@@ -60,12 +60,12 @@ func hongguoMobileV5Pairs(deviceID, installID string) []hongguoPlaybackV5Pair {
 	}
 }
 
-func (downloader *Downloader) resolveHongguoMobileV5Media(ctx context.Context, videoID string) (providerMedia, error) {
+func (downloader *Downloader) resolveHongguoMobileV5Media(ctx context.Context, videoID, contentType string) (providerMedia, error) {
 	deviceID, installID, err := downloader.ensureHongguoMobileV5Device(ctx)
 	if err != nil {
 		return providerMedia{}, err
 	}
-	body, err := json.Marshal(hongguoMobileV5Payload(videoID))
+	body, err := json.Marshal(hongguoMobileV5Payload(videoID, contentType))
 	if err != nil {
 		return providerMedia{}, err
 	}
@@ -102,7 +102,7 @@ func (downloader *Downloader) resolveHongguoMobileV5Media(ctx context.Context, v
 			}
 		}
 	}
-	preloadBody, compressErr := json.Marshal(hongguoMobileV5PreloadPayload(videoID))
+	preloadBody, compressErr := json.Marshal(hongguoMobileV5PreloadPayload(videoID, contentType))
 	if compressErr == nil {
 		preloadBody, compressErr = hongguoMobileV5Gzip(preloadBody)
 	}
@@ -196,7 +196,7 @@ func hongguoMobileV5CurrentAppPairs(deviceID, installID string) []hongguoPlaybac
 	}
 }
 
-func hongguoMobileV5PreloadPayload(videoID string) map[string]any {
+func hongguoMobileV5PreloadPayload(videoID, contentType string) map[string]any {
 	return map[string]any{
 		"biz_param": map[string]any{
 			"detail_page_version":       0,
@@ -210,7 +210,7 @@ func hongguoMobileV5PreloadPayload(videoID string) map[string]any {
 			"video_platform":            1024,
 		},
 		"dr_scene":           "preload",
-		"mixed_video_id_map": map[string]any{"1004": []string{videoID}},
+		"mixed_video_id_map": map[string]any{contentType: []string{videoID}},
 	}
 }
 
