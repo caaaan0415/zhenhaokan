@@ -55,9 +55,17 @@ final class PlayerLayerUIView: PlayerLayerHostView {
             NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
                 self?.fillSuperviewWhenFullscreen()
                 self?.placePlayerLayer()
+                self?.forceWindowLayout()
                 self?.scheduleSettle()
             }
         }
+    }
+
+    // 全屏切换后 SwiftUI 的内容树可能停在旧布局上，强制重排一次。
+    private func forceWindowLayout() {
+        guard let window else { return }
+        window.contentView?.needsLayout = true
+        window.contentView?.layoutSubtreeIfNeeded()
     }
 
     func relayoutPicture() {
@@ -117,10 +125,9 @@ final class PlayerLayerUIView: PlayerLayerHostView {
 struct PlayerLayerView: View {
     let player: AVPlayer
     var gravity: AVLayerVideoGravity = .resizeAspect
-    var brightness: Double = 0.5
 
     var body: some View {
-        PlayerSurface(player: player, gravity: gravity, brightness: brightness)
+        PlayerSurface(player: player, gravity: gravity)
     }
 }
 

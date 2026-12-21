@@ -64,6 +64,7 @@ private struct PlayerContentView: View {
     @State private var hideTask: Task<Void, Never>?
     @State private var showDetail = false
     @State private var episodesOpen = true
+    @State private var livePictureAdjustments = PictureAdjustments()
 
     private var isRegular: Bool { horizontalSize == .regular && verticalSize == .regular }
     private var isPortraitPhone: Bool { horizontalSize == .compact && verticalSize == .regular }
@@ -125,12 +126,6 @@ private struct PlayerContentView: View {
             .presentationDragIndicator(.visible)
             .presentationBackground(.regularMaterial)
         }
-        .sheet(isPresented: $model.showPicture) {
-            PictureSheet(model: model)
-                .presentationDetents([.height(440)])
-                .presentationDragIndicator(.visible)
-                .presentationBackground(.regularMaterial)
-        }
         .sheet(isPresented: $showDetail) {
             DramaDetailView(drama: model.drama)
                 .presentationDetents([.large])
@@ -153,6 +148,7 @@ private struct PlayerContentView: View {
         .onChange(of: model.isFullscreen) { _, hidden in
             applyStatusBar(hidden)
             model.app.playerFullscreen = hidden
+            PlayerDiagnostics.log("fullscreen \(hidden) episode=\(model.episodeNumber)")
             #if os(macOS)
             MacPlaybackChrome.sync(videoFullscreen: hidden)
             let desired = hidden
@@ -166,8 +162,18 @@ private struct PlayerContentView: View {
             #endif
         }
         .onChange(of: model.state) { _, _ in scheduleHide() }
+        .onChange(of: livePictureAdjustments) { _, next in
+            guard model.showPicture else { return }
+            model.previewPictureAdjustments(next)
+        }
         .onChange(of: scenePhase) { _, phase in
             model.handleScenePhase(phase)
+            #if os(iOS)
+            // 回前台时画中画浮窗还活着：停掉它，画面回主屏继续播，不停在占位页。
+            if phase == .active, pip.isActive {
+                pip.stop()
+            }
+            #endif
         }
         .onChange(of: pip.failureMessage) { _, message in
             guard !message.isEmpty else { return }
@@ -224,6 +230,14 @@ private struct PlayerContentView: View {
         }
     }
 
+    private var pictureQualityOptions: [Int] {
+        var values = [0]
+        for value in model.qualities where !values.contains(value) {
+            values.append(value)
+        }
+        return values
+    }
+
     private var overlayDanmakuBottom: CGFloat {
         model.controlsVisible ? 168 : 28
     }
@@ -232,7 +246,7 @@ private struct PlayerContentView: View {
         #if os(macOS)
         return 0.42
         #else
-        return 0.78
+        return 0.62
         #endif
     }
 
@@ -240,12 +254,11 @@ private struct PlayerContentView: View {
         #if os(macOS)
         return 0.55
         #else
-        return 0.9
+        return 0.78
         #endif
     }
 
-    private func danmakuLayer(topInset: CGFloat, bottomInset: CGFloat) -> some View {
-        DanmakuOverlay(
+    private func danmakuLayer(topInset: CGFloat, bottomInset: CGFloat) -> some View {        DanmakuOverlay(
             items: model.danmakuItems,
             player: model.player,
             enabled: model.danmakuSupported,
@@ -259,6 +272,7 @@ private struct PlayerContentView: View {
         ZStack {
             videoPane(fill: true)
                 .modifier(FillEdgeBleed(fullscreen: model.isFullscreen))
+                .zIndex(model.showPicture ? 10 : 0)
             LinearGradient(
                 stops: [
                     .init(color: .black.opacity(topScrimOpacity), location: 0),
@@ -270,22 +284,24 @@ private struct PlayerContentView: View {
                 endPoint: .bottom
             )
             .modifier(FillEdgeBleed(fullscreen: model.isFullscreen))
-            #if os(macOS)
             .opacity(model.controlsVisible ? 1 : 0)
-            #endif
             .allowsHitTesting(false)
+            if !model.showPicture {
+                VStack(spacing: 0) {
+                    if model.controlsVisible { topBar.transition(.opacity) }
+                    Spacer()
+                    if model.controlsVisible {
+                        controlsPanel
+                            .padding(.bottom, 10)
+                            .transition(.opacity)
+                    }
+                }
+                .safeAreaPadding(.top)
+            }
+            // 弹幕放最上层：控制条、渐变和画面调节条都不再压暗白字。
             danmakuLayer(topInset: 56, bottomInset: overlayDanmakuBottom)
                 .safeAreaPadding(.top, 0)
-            VStack(spacing: 0) {
-                if model.controlsVisible { topBar.transition(.opacity) }
-                Spacer()
-                if model.controlsVisible {
-                    controlsPanel
-                        .padding(.bottom, 10)
-                        .transition(.opacity)
-                }
-            }
-            .safeAreaPadding(.top)
+                .zIndex(100)
         }
     }
 
@@ -293,6 +309,7 @@ private struct PlayerContentView: View {
         HStack(spacing: 0) {
             ZStack {
                 videoPane(fill: true)
+                    .zIndex(model.showPicture ? 10 : 0)
                 LinearGradient(
                     stops: [
                         .init(color: .black.opacity(0.6), location: 0),
@@ -304,14 +321,18 @@ private struct PlayerContentView: View {
                     endPoint: .bottom
                 )
                 .allowsHitTesting(false)
-                danmakuLayer(topInset: 56, bottomInset: overlayDanmakuBottom)
-                VStack(spacing: 0) {
-                    topBar
-                    Spacer()
-                    if model.controlsVisible {
-                        controlsPanel.padding(.bottom, 12).transition(.opacity)
+                if !model.showPicture {
+                    VStack(spacing: 0) {
+                        topBar
+                        Spacer()
+                        if model.controlsVisible {
+                            controlsPanel.padding(.bottom, 12).transition(.opacity)
+                        }
                     }
                 }
+                // 弹幕放最上层：控制条、渐变和画面调节条都不再压暗白字。
+                danmakuLayer(topInset: 56, bottomInset: overlayDanmakuBottom)
+                    .zIndex(100)
             }
             .frame(maxWidth: .infinity)
             .clipped()
@@ -440,7 +461,10 @@ private struct PlayerContentView: View {
                     model.app.settings.autoNext = $0
                 }
             ))
-            Button("画面设置", systemImage: "slider.horizontal.3") { model.showPicture = true }
+            Button("画面设置", systemImage: "slider.horizontal.3") {
+                livePictureAdjustments = model.pictureAdjustments
+                withAnimation(Motion.quick) { model.showPicture = true }
+            }
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 18, weight: .bold))
@@ -472,10 +496,12 @@ private struct PlayerContentView: View {
     private var videoContent: some View {
         ZStack {
             Color.black
-            PlayerSurface(player: model.player, gravity: model.aspect.gravity, brightness: model.pictureBrightness) { layer in
+            PlayerSurface(player: model.player, gravity: model.aspect.gravity) { layer in
                 pip.attach(layer: layer)
             }
-            gestureLayer
+            if !model.showPicture {
+                gestureLayer
+            }
             if model.volumeHudVisible {
                 VStack(spacing: 8) {
                     Image(systemName: model.volume <= 0.001 ? "speaker.slash.fill" : "speaker.wave.2.fill")
@@ -493,6 +519,22 @@ private struct PlayerContentView: View {
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .allowsHitTesting(false)
                 .transition(.opacity)
+            }
+            if model.showPicture {
+                PictureOverlay(
+                    adjustments: $livePictureAdjustments,
+                    aspect: model.aspect,
+                    onAspect: { model.setAspect($0) },
+                    qualityOptions: pictureQualityOptions,
+                    quality: model.quality,
+                    onQuality: { model.setQuality($0) },
+                    onClose: {
+                        withAnimation(Motion.quick) { model.showPicture = false }
+                        model.endPicturePreview()
+                    },
+                    onCommit: { model.commitPictureAdjustments($0) }
+                )
+                .transition(.opacity.combined(with: .scale(scale: 0.98)))
             }
             if model.state == .loading || (model.state == .buffering && model.position < 0.5) {
                 VStack(spacing: 10) {
@@ -640,13 +682,6 @@ private struct PlayerContentView: View {
             }
             .padding(.horizontal, Metrics.pagePadding)
             HStack(alignment: .center, spacing: 0) {
-                VerticalGaugeSlider(
-                    systemImage: model.brightness <= 0.25 ? "sun.min.fill" : "sun.max.fill",
-                    value: model.brightness
-                ) { value in
-                    model.setBrightness(value)
-                }
-                .frame(width: 46)
                 Spacer(minLength: 0)
                 TransportControls(
                     state: model.state,
@@ -692,7 +727,8 @@ private struct PlayerContentView: View {
                     }
                 }
                 PlayerPill(title: "画面", systemImage: "slider.horizontal.3") {
-                    model.showPicture = true
+                    livePictureAdjustments = model.pictureAdjustments
+                    withAnimation(Motion.quick) { model.showPicture = true }
                 }
                 PlayerPill(title: "弹幕", systemImage: "text.bubble", selected: model.danmakuSupported) {
                     model.toggleDanmaku()
@@ -1049,19 +1085,19 @@ enum MacPlaybackChrome {
     }
 
     private static func alignContent(_ window: NSWindow, fullscreen: Bool) {
-        guard let content = window.contentView else { return }
-        if fullscreen, let frameView = content.superview {
-            let target = frameView.bounds
-            if rectMismatch(content.frame, target) {
-                content.frame = target
-            }
-            return
+        guard let content = window.contentView, let frameView = content.superview else { return }
+        let target: CGRect
+        if fullscreen || window.styleMask.contains(.fullSizeContentView) {
+            target = frameView.bounds
+        } else {
+            let layout = window.contentLayoutRect
+            target = CGRect(x: 0, y: 0, width: frameView.bounds.width, height: max(layout.height, 1))
         }
-        if content.frame.origin.x > 0.5 {
-            var frame = content.frame
-            frame.origin.x = 0
-            content.frame = frame
+        if rectMismatch(content.frame, target) {
+            content.frame = target
         }
+        content.needsLayout = true
+        content.layoutSubtreeIfNeeded()
     }
 }
 

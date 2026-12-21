@@ -44,6 +44,7 @@ REQUIRED_FILES = {
     'native/modulecore/bundled/jinguoduanju/manifest.json',
     'scripts/build_ios.py', 'scripts/build_ios_native.py', 'scripts/build_macos_native.py',
     'scripts/package_macos_native.py', 'scripts/publish_macos_native.py', 'scripts/finish_task.py',
+    'scripts/hg-playback.json', 'scripts/publish_ios_native.py',
     'ios_native/project.yml', 'ios_native/ZhenHaokan/App/ZhenHaokanApp.swift',
     'macos_native/project.yml', 'macos_native/ZhenHaokanMac/Info.plist',
 }

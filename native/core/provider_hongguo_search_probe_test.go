@@ -39,6 +39,12 @@ func TestProbeHongguoSearchMeiMei(t *testing.T) {
 	if !found {
 		t.Errorf("搜索结果里没有「我的妹妹不可爱」")
 	}
+	if ct := d.hongguoContentType("7674941488828009497"); ct != "1003" {
+		t.Errorf("搜索后合集内容类型应记录为 1003，实际 %q", ct)
+	}
+	if ct := d.hongguoContentType("7710949750647819288"); ct != "1004" {
+		t.Errorf("搜索后普通短剧内容类型应记录为 1004，实际 %q", ct)
+	}
 
 	album, albumErr := d.hongguoAppDetail(ctx, "7706880822367767577")
 	fmt.Printf("== album detail == err=%v title=%q remark=%q status=%q chapters=%d\n",
@@ -51,6 +57,9 @@ func TestProbeHongguoSearchMeiMei(t *testing.T) {
 	}
 	if albumErr != nil || len(album.Chapters) == 0 {
 		t.Errorf("合集详情没有返回分集: %v", albumErr)
+	}
+	if ct := d.hongguoContentType("7706877105178430489"); ct != "1001" {
+		t.Errorf("合集分集内容类型应记录为 1001，实际 %q", ct)
 	}
 
 	if len(album.Chapters) > 0 {

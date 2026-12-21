@@ -53,7 +53,11 @@ func (downloader *Downloader) hongguoAppDetail(ctx context.Context, seriesID str
 	var entry hongguoDetailEntry
 	if err == nil {
 		detail := nestedMap(result, "data", "video_data")
-		if mapString(detail, "content_type") == hongguoContentTypeAlbum {
+		contentType := mapString(detail, "content_type")
+		if contentType != "" {
+			downloader.noteHongguoContentType(seriesID, contentType)
+		}
+		if contentType == hongguoContentTypeAlbum {
 			entry, err = downloader.hongguoAlbumEntry(ctx, detail, seriesID)
 		} else {
 			entry, err = parseHongguoAppDetail(result, seriesID)
@@ -162,7 +166,13 @@ func (downloader *Downloader) hongguoAlbumEntry(ctx context.Context, detail map[
 	for _, row := range anyList(album["video_detail_list"]) {
 		video, _ := row.(map[string]any)
 		episodeID := mapString(video, "series_id_str", "series_id")
-		if !hongguoNumericID.MatchString(episodeID) || seen[episodeID] {
+		if !hongguoNumericID.MatchString(episodeID) {
+			continue
+		}
+		if contentType := mapString(video, "content_type"); contentType != "" {
+			downloader.noteHongguoContentType(episodeID, contentType)
+		}
+		if seen[episodeID] {
 			continue
 		}
 		seen[episodeID] = true

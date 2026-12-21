@@ -337,7 +337,12 @@ func (downloader *Downloader) fetchHongguoSearchPage(ctx context.Context, keywor
 		client.searchIDs[keyword] = searchID
 		client.mu.Unlock()
 	}
-	return parseHongguoSearchTab(tab)
+	entry, contentTypes, err := parseHongguoSearchTab(tab)
+	if err != nil {
+		return hongguoSearchEntry{}, err
+	}
+	downloader.noteHongguoContentTypes(contentTypes)
+	return entry, nil
 }
 
 // fetchHongguoSearchShortPlayPage 读取短剧/综合 tab。合集（content_type 1003）
@@ -351,31 +356,41 @@ func (downloader *Downloader) fetchHongguoSearchShortPlayPage(ctx context.Contex
 	for _, item := range anyList(result["search_tabs"]) {
 		candidate, _ := item.(map[string]any)
 		if mapString(candidate, "tab_type") == hongguoSearchShortPlayTab {
-			return parseHongguoSearchTab(candidate)
+			entry, contentTypes, err := parseHongguoSearchTab(candidate)
+			if err != nil {
+				return hongguoSearchEntry{}, err
+			}
+			downloader.noteHongguoContentTypes(contentTypes)
+			return entry, nil
 		}
 	}
 	return hongguoSearchEntry{}, errors.New("红果搜索未返回有效结果")
 }
 
-func parseHongguoSearchTab(tab map[string]any) (hongguoSearchEntry, error) {
+func parseHongguoSearchTab(tab map[string]any) (hongguoSearchEntry, map[string]string, error) {
 	cells := anyList(tab["data"])
 	entry := hongguoSearchEntry{Dramas: make([]Drama, 0, len(cells)), HasMore: tab["has_more"] == true}
 	seen := make(map[string]bool, len(cells))
+	contentTypes := make(map[string]string, len(cells))
 	for _, cell := range cells {
 		row, _ := cell.(map[string]any)
 		for _, video := range anyList(row["video_data"]) {
-			drama := hongguoDramaFromAny(map[string]any{"video_data": video}, "短剧")
+			vmap, _ := video.(map[string]any)
+			drama := hongguoDramaFromAny(map[string]any{"video_data": vmap}, "短剧")
 			if drama.ID != "" && !seen[drama.ID] {
 				seen[drama.ID] = true
 				entry.Dramas = append(entry.Dramas, drama)
+				if contentType := mapString(vmap, "content_type"); contentType != "" {
+					contentTypes[drama.SourceID] = contentType
+				}
 			}
 		}
 	}
 	if len(cells) > 0 && len(entry.Dramas) == 0 {
-		return hongguoSearchEntry{}, errors.New("红果搜索结果中没有可识别的剧集")
+		return hongguoSearchEntry{}, contentTypes, errors.New("红果搜索结果中没有可识别的剧集")
 	}
 	if entry.Total < len(entry.Dramas) {
 		entry.Total = len(entry.Dramas)
 	}
-	return entry, nil
+	return entry, contentTypes, nil
 }

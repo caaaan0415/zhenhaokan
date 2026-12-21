@@ -9,7 +9,6 @@ import UIKit
 struct PlayerSurface: UIViewRepresentable {
     let player: AVPlayer
     var gravity: AVLayerVideoGravity = .resizeAspect
-    var brightness: Double = 0.5
     var onLayer: ((AVPlayerLayer) -> Void)?
 
     final class Coordinator {
@@ -24,7 +23,6 @@ struct PlayerSurface: UIViewRepresentable {
         view.playerLayer.backgroundColor = UIColor.clear.cgColor
         view.playerLayer.player = player
         view.playerLayer.videoGravity = gravity
-        view.playerLayer.filters = videoBrightnessFilters(brightness)
         onLayer?(view.playerLayer)
         context.coordinator.attached = true
         return view
@@ -35,7 +33,6 @@ struct PlayerSurface: UIViewRepresentable {
             view.playerLayer.player = player
         }
         view.playerLayer.videoGravity = gravity
-        view.playerLayer.filters = videoBrightnessFilters(brightness)
         if !context.coordinator.attached {
             onLayer?(view.playerLayer)
             context.coordinator.attached = true
@@ -48,7 +45,6 @@ import AppKit
 struct PlayerSurface: NSViewRepresentable {
     let player: AVPlayer
     var gravity: AVLayerVideoGravity = .resizeAspect
-    var brightness: Double = 0.5
     var onLayer: ((AVPlayerLayer) -> Void)?
 
     final class Coordinator {
@@ -62,7 +58,6 @@ struct PlayerSurface: NSViewRepresentable {
         view.wantsLayer = true
         view.playerLayer.player = player
         view.playerLayer.videoGravity = gravity
-        view.playerLayer.filters = videoBrightnessFilters(brightness)
         onLayer?(view.playerLayer)
         context.coordinator.attached = true
         return view
@@ -73,7 +68,6 @@ struct PlayerSurface: NSViewRepresentable {
             view.playerLayer.player = player
         }
         view.playerLayer.videoGravity = gravity
-        view.playerLayer.filters = videoBrightnessFilters(brightness)
         view.relayoutPicture()
         if !context.coordinator.attached {
             onLayer?(view.playerLayer)
@@ -83,10 +77,99 @@ struct PlayerSurface: NSViewRepresentable {
 }
 #endif
 
-func videoBrightnessFilters(_ value: Double) -> [CIFilter]? {
-    guard abs(value - 0.5) > 0.001, let filter = CIFilter(name: "CIColorControls") else { return nil }
-    filter.setValue(CGFloat((value - 0.5) * 0.8), forKey: kCIInputBrightnessKey)
-    return [filter]
+// 画面调整：每项 0…1、中性点 0.5；全中性返回 nil，跳过滤镜链。
+struct PictureAdjustments: Equatable {
+    var brightness = 0.5
+    var saturation = 0.5
+    var contrast = 0.5
+    var sharpness = 0.5
+    var hue = 0.5
+    var temperature = 0.5
+    var vignette = 0.5
+
+    var isNeutral: Bool {
+        abs(brightness - 0.5) < 0.001 && abs(saturation - 0.5) < 0.001 && abs(contrast - 0.5) < 0.001
+            && abs(sharpness - 0.5) < 0.001 && abs(hue - 0.5) < 0.001
+            && abs(temperature - 0.5) < 0.001 && abs(vignette - 0.5) < 0.001
+    }
+}
+
+// 逐帧滤镜的当前值；拖动时只改这里，不用重建 videoComposition。
+final class PictureFilterBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var adjustments: PictureAdjustments
+
+    init(_ adjustments: PictureAdjustments) {
+        self.adjustments = adjustments
+    }
+
+    var current: PictureAdjustments {
+        lock.lock()
+        defer { lock.unlock() }
+        return adjustments
+    }
+
+    func update(_ next: PictureAdjustments) {
+        lock.lock()
+        adjustments = next
+        lock.unlock()
+    }
+}
+
+private let pictureContext = CIContext(options: [.cacheIntermediates: false])
+
+// AVPlayerLayer 的 filters 在播放器直通渲染路径上不生效，画面调整改走 videoComposition 逐帧滤镜。
+func videoPictureComposition(asset: AVAsset, box: PictureFilterBox) -> AVVideoComposition? {
+    guard !asset.tracks(withMediaType: .video).isEmpty else { return nil }
+    return AVVideoComposition(asset: asset) { request in
+        let source = request.sourceImage
+        let adjustments = box.current
+        guard !adjustments.isNeutral, let filters = videoPictureFilters(adjustments) else {
+            request.finish(with: source, context: nil)
+            return
+        }
+        var image = source.clampedToExtent()
+        for filter in filters {
+            filter.setValue(image, forKey: kCIInputImageKey)
+            image = filter.outputImage ?? image
+        }
+        request.finish(with: image.cropped(to: source.extent), context: pictureContext)
+    }
+}
+
+func videoPictureFilters(_ adjustments: PictureAdjustments) -> [CIFilter]? {
+    var filters: [CIFilter] = []
+    if abs(adjustments.brightness - 0.5) > 0.001 || abs(adjustments.saturation - 0.5) > 0.001 || abs(adjustments.contrast - 0.5) > 0.001 {
+        if let color = CIFilter(name: "CIColorControls") {
+            color.setValue(CGFloat((adjustments.brightness - 0.5) * 0.8), forKey: kCIInputBrightnessKey)
+            color.setValue(CGFloat(adjustments.saturation * 2), forKey: kCIInputSaturationKey)
+            color.setValue(CGFloat(adjustments.contrast * 2), forKey: kCIInputContrastKey)
+            filters.append(color)
+        }
+    }
+    if adjustments.sharpness > 0.501, let sharpen = CIFilter(name: "CISharpenLuminance") {
+        sharpen.setValue(CGFloat((adjustments.sharpness - 0.5) * 2), forKey: "inputSharpness")
+        filters.append(sharpen)
+    }
+    if abs(adjustments.hue - 0.5) > 0.001, let hue = CIFilter(name: "CIHueAdjust") {
+        hue.setValue(CGFloat((adjustments.hue - 0.5) * .pi / 3), forKey: "inputAngle")
+        filters.append(hue)
+    }
+    if abs(adjustments.temperature - 0.5) > 0.001,
+       let temperature = CIFilter(name: "CITemperatureAndTint") {
+        let delta = CGFloat(abs(adjustments.temperature - 0.5)) * 0.4
+        let neutral = CIVector(x: 6500, y: 0)
+        let targetTemperature = min(max(6500 + (adjustments.temperature < 0.5 ? -1 : 1) * Double(delta) * 12000, 1000), 20000)
+        let target = CIVector(x: targetTemperature, y: 0)
+        temperature.setValue(neutral, forKey: "inputNeutral")
+        temperature.setValue(target, forKey: "inputTargetNeutral")
+        filters.append(temperature)
+    }
+    if adjustments.vignette > 0.501, let vignette = CIFilter(name: "CIVignette") {
+        vignette.setValue(CGFloat((adjustments.vignette - 0.5) * 2), forKey: "inputIntensity")
+        filters.append(vignette)
+    }
+    return filters.isEmpty ? nil : filters
 }
 
 struct DanmakuOverlay: View {
@@ -95,7 +178,7 @@ struct DanmakuOverlay: View {
     let enabled: Bool
     var topInset: CGFloat = 10
     var bottomInset: CGFloat = 8
-    var laneHeight: CGFloat = 46
+    var laneHeight: CGFloat = 34
 
     var body: some View {
         DanmakuStageRepresentable(
@@ -182,10 +265,11 @@ private struct DanmakuBoard {
 }
 
 private enum DanmakuStyle {
-    static let fontSize: CGFloat = 22
-    static let gap: CGFloat = 40
+    static let rasterRevision = 2
+    static let fontSize: CGFloat = 24
+    static let gap: CGFloat = 24
     static let travelSeconds: CGFloat = 12
-    static let maxHeightFraction: CGFloat = 0.2
+    static let maxHeightFraction: CGFloat = 0.25
     static let maxLanes = 3
 
     static func laneCount(height: CGFloat, top: CGFloat, bottom: CGFloat, laneHeight: CGFloat) -> Int {
@@ -196,7 +280,6 @@ private enum DanmakuStyle {
     }
 
     static let fillColor = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
-    static let inkColor = CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)
 
     static func font() -> DanmakuFont {
         #if os(iOS)
@@ -213,8 +296,8 @@ private enum DanmakuStyle {
         var leading: CGFloat = 0
         let textWidth = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
         return CGSize(
-            width: max(ceil(textWidth) + 14, 16),
-            height: max(ceil(ascent + descent) + 6, 16)
+            width: max(ceil(textWidth) + 12, 18),
+            height: max(ceil(ascent + descent) + 10, 18)
         )
     }
 
@@ -237,27 +320,28 @@ private enum DanmakuStyle {
         context.interpolationQuality = .none
         context.setAllowsAntialiasing(true)
         context.setShouldAntialias(true)
-        context.setAllowsFontSmoothing(false)
-        context.setShouldSmoothFonts(false)
-        context.setAllowsFontSubpixelPositioning(false)
-        context.setShouldSubpixelPositionFonts(false)
-        context.setAllowsFontSubpixelQuantization(true)
-        context.setShouldSubpixelQuantizeFonts(true)
+        context.setAllowsFontSmoothing(true)
+        context.setShouldSmoothFonts(true)
+        context.setAllowsFontSubpixelPositioning(true)
+        context.setShouldSubpixelPositionFonts(true)
+        context.setAllowsFontSubpixelQuantization(false)
+        context.setShouldSubpixelQuantizeFonts(false)
         context.scaleBy(x: scale, y: scale)
         context.textMatrix = .identity
+        let textBounds = CTLineGetBoundsWithOptions(textLine(text, color: fillColor), .useGlyphPathBounds)
+        let textWidth = CGFloat(ceil(textBounds.width))
+        let textHeight = CGFloat(ceil(textBounds.height))
+        let pointWidth = CGFloat(pixelWidth) / scale
+        let pointHeight = CGFloat(pixelHeight) / scale
+        let originX = max(0, (pointWidth - textWidth) / 2 - textBounds.minX)
+        let baseline = max(0, (pointHeight - textHeight) / 2 - textBounds.minY)
         let fill = textLine(text, color: fillColor)
-        let ink = textLine(text, color: inkColor)
-        var ascent: CGFloat = 0
-        var descent: CGFloat = 0
-        var leading: CGFloat = 0
-        let textWidth = CGFloat(CTLineGetTypographicBounds(fill, &ascent, &descent, &leading))
-        let originX = max(0, (size.width - textWidth) / 2)
-        let baseline = max(0, (size.height - (ascent + descent)) / 2) + descent
-        let pixel = 1 / scale
-        for shift in [CGPoint(x: -pixel, y: 0), CGPoint(x: pixel, y: 0), CGPoint(x: 0, y: -pixel), CGPoint(x: 0, y: pixel)] {
-            context.textPosition = CGPoint(x: originX + shift.x, y: baseline + shift.y)
-            CTLineDraw(ink, context)
-        }
+        // 纯白填充 + 后方柔化阴影：白字保持 100% 白，阴影只压住发亮的画面。
+        context.setShadow(offset: CGSize(width: 0, height: -1), blur: 2.5,
+                          color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.55))
+        context.textPosition = CGPoint(x: originX, y: baseline)
+        CTLineDraw(fill, context)
+        context.setShadow(offset: .zero, blur: 0, color: nil)
         context.textPosition = CGPoint(x: originX, y: baseline)
         CTLineDraw(fill, context)
         guard let image = context.makeImage() else { return nil }
@@ -321,9 +405,9 @@ private final class DanmakuGlyphBox: UIView {
         isOpaque = false
         backgroundColor = .clear
         layer.contentsGravity = .resize
-        layer.magnificationFilter = .nearest
-        layer.minificationFilter = .nearest
-        layer.allowsEdgeAntialiasing = false
+        layer.magnificationFilter = .linear
+        layer.minificationFilter = .linear
+        layer.allowsEdgeAntialiasing = true
     }
 
     required init?(coder: NSCoder) { nil }
@@ -348,7 +432,7 @@ private final class DanmakuStageView: UIView, DanmakuTicking {
     private var player: AVPlayer?
     private var topInset: CGFloat = 10
     private var bottomInset: CGFloat = 8
-    private var laneHeight: CGFloat = 46
+    private var laneHeight: CGFloat = 34
     private var placing = false
 
     override init(frame: CGRect) {
@@ -514,7 +598,7 @@ private final class DanmakuStageView: NSView, DanmakuTicking {
     private var player: AVPlayer?
     private var topInset: CGFloat = 10
     private var bottomInset: CGFloat = 8
-    private var laneHeight: CGFloat = 46
+    private var laneHeight: CGFloat = 34
     private var placing = false
 
     override var isFlipped: Bool { true }

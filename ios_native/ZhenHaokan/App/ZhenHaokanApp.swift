@@ -20,8 +20,10 @@ struct ZhenHaokanApp: App {
                     await app.start()
                     #if os(macOS)
                     try? await Task.sleep(for: .seconds(3))
-                    UpdateService.shared.checkAutomatically()
+                    #else
+                    try? await Task.sleep(for: .seconds(1))
                     #endif
+                    UpdateService.shared.checkAutomatically()
                 }
                 #if os(macOS)
                 .frame(minWidth: 900, minHeight: 600)

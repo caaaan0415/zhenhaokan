@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -88,8 +89,17 @@ type hongguoAppClient struct {
 	suggestPending      map[string]*hongguoSuggestionCall
 	danmaku             map[string]hongguoDanmakuCacheEntry
 	danmakuPending      map[string]*hongguoDanmakuCall
-	account             hongguoAccount
-	qrToken             string
+	// contentTypes 记录剧集/分集 ID 的内容类型（搜索与详情阶段拿到）；
+	// 播放时按它决定 mixed_video_id_map 先用 1001 还是 1004，省掉空包试错。
+	contentTypes map[string]string
+	// playbackHealth 记录播放端点的空包/报错冷却，排序时把刚失败的端点排后面。
+	playbackHealth map[string]hongguoPlaybackHealth
+	// settings 是远程播放参数（hg-playback.json），取不到就用内置默认值。
+	settings *hongguoPlaybackSettings
+	// settingsRequested 防止重复拉取远程播放参数。
+	settingsRequested bool
+	account           hongguoAccount
+	qrToken           string
 	// seed 来自 hongguo-device.json / HG_* 环境变量：给了就以它为准，
 	// 磁盘上的旧设备身份不再覆盖（否则第一次启动后就被写回旧设备）。
 	seed    hongguoDeviceSeed
@@ -178,6 +188,182 @@ func (downloader *Downloader) hongguoClient() *hongguoAppClient {
 		}
 	})
 	return downloader.hongguo
+}
+
+// hongguoPlaybackSettings 是远程播放参数，对应 MyDouyin 的 hg-playback.json；
+// 字段缺失或无效时逐项回退到内置默认值。
+type hongguoPlaybackSettings struct {
+	VersionCode string `json:"version_code"`
+	VersionName string `json:"version_name"`
+	DeviceLevel int    `json:"device_level"`
+}
+
+const hongguoPlaybackConfigURL = "https://us.csqapp.xyz/zhenhaokan/hg-playback.json"
+
+func (settings *hongguoPlaybackSettings) versionCode() string {
+	if settings != nil && hongguoNumericID.MatchString(settings.VersionCode) {
+		return settings.VersionCode
+	}
+	return hongguoMobileV5VersionCode
+}
+
+func (settings *hongguoPlaybackSettings) versionName() string {
+	if settings != nil && strings.TrimSpace(settings.VersionName) != "" {
+		return strings.TrimSpace(settings.VersionName)
+	}
+	return hongguoMobileV5VersionName
+}
+
+func (settings *hongguoPlaybackSettings) deviceLevel() int {
+	if settings != nil && settings.DeviceLevel >= 0 && settings.DeviceLevel <= 4 {
+		return settings.DeviceLevel
+	}
+	return 1
+}
+
+// hongguoRefreshPlaybackConfig 在第一次读取播放参数时后台拉一次远程配置；
+// 失败就保持 nil，播放链路用内置默认值。
+func (downloader *Downloader) hongguoRefreshPlaybackConfig(client *hongguoAppClient) {
+	configURL := os.Getenv("HG_PLAYBACK_CONFIG_URL")
+	if configURL == "" {
+		configURL = hongguoPlaybackConfigURL
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, configURL, nil)
+	if err != nil {
+		return
+	}
+	request.Header.Set("Accept", "application/json")
+	response, err := downloader.doPreparedCatalogRequest(request, 3*time.Second, nil)
+	if err != nil {
+		return
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, 8192))
+	if err != nil {
+		return
+	}
+	var settings hongguoPlaybackSettings
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	if err := decoder.Decode(&settings); err != nil {
+		return
+	}
+	client.mu.Lock()
+	client.settings = &settings
+	client.mu.Unlock()
+}
+
+// 播放端点健康度：空包冷却 30 秒、报错冷却 5 秒（与 MyDouyin 的路由冷却一致），
+// 排序时把还在冷却的端点排到后面，避免每次都先撞刚死的路。
+const (
+	hongguoPlaybackEmptyCooldown = 30 * time.Second
+	hongguoPlaybackErrorCooldown = 5 * time.Second
+)
+
+type hongguoPlaybackHealth struct {
+	emptyUntil time.Time
+	errorUntil time.Time
+}
+
+func (client *hongguoAppClient) noteHongguoPlaybackRoute(key string, empty bool, now time.Time) {
+	if client.playbackHealth == nil {
+		client.playbackHealth = map[string]hongguoPlaybackHealth{}
+	}
+	if len(client.playbackHealth) >= 64 {
+		client.playbackHealth = map[string]hongguoPlaybackHealth{}
+	}
+	health := client.playbackHealth[key]
+	if empty {
+		health.emptyUntil, health.errorUntil = now.Add(hongguoPlaybackEmptyCooldown), time.Time{}
+	} else {
+		health.errorUntil, health.emptyUntil = now.Add(hongguoPlaybackErrorCooldown), time.Time{}
+	}
+	client.playbackHealth[key] = health
+}
+
+func (client *hongguoAppClient) clearHongguoPlaybackRoute(key string) {
+	delete(client.playbackHealth, key)
+}
+
+// orderHongguoPlaybackRoutes 健康端点保持默认顺序在前，冷却中的按最先恢复排后面；
+// 全部冷却时照排，不直接放弃。
+func (client *hongguoAppClient) orderHongguoPlaybackRoutes(keys []string, now time.Time) []string {
+	cooled := func(key string) time.Time {
+		health := client.playbackHealth[key]
+		until := health.emptyUntil
+		if health.errorUntil.After(until) {
+			until = health.errorUntil
+		}
+		return until
+	}
+	ordered := make([]string, 0, len(keys))
+	var cooling []struct {
+		key   string
+		until time.Time
+	}
+	for _, key := range keys {
+		if until := cooled(key); now.Before(until) {
+			cooling = append(cooling, struct {
+				key   string
+				until time.Time
+			}{key, until})
+		} else {
+			ordered = append(ordered, key)
+		}
+	}
+	sort.SliceStable(cooling, func(left, right int) bool { return cooling[left].until.Before(cooling[right].until) })
+	for _, item := range cooling {
+		ordered = append(ordered, item.key)
+	}
+	return ordered
+}
+
+// noteHongguoContentType 记录 ID 的内容类型；播放取流时按它决定先用哪个键。
+func (downloader *Downloader) noteHongguoContentType(seriesID, contentType string) {
+	if !hongguoNumericID.MatchString(seriesID) || contentType == "" {
+		return
+	}
+	client := downloader.hongguoClient()
+	client.mu.Lock()
+	if client.contentTypes == nil {
+		client.contentTypes = map[string]string{}
+	}
+	if len(client.contentTypes) >= 512 {
+		client.contentTypes = map[string]string{}
+	}
+	client.contentTypes[seriesID] = contentType
+	client.mu.Unlock()
+}
+
+func (downloader *Downloader) noteHongguoContentTypes(contentTypes map[string]string) {
+	for seriesID, contentType := range contentTypes {
+		downloader.noteHongguoContentType(seriesID, contentType)
+	}
+}
+
+func (downloader *Downloader) hongguoContentType(seriesID string) string {
+	client := downloader.hongguoClient()
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	return client.contentTypes[seriesID]
+}
+
+// hongguoPlaybackSettings 读取远程播放参数；第一次读取时后台拉一次，
+// 本次仍用默认值，之后生效。拉取失败保持默认值。
+func (downloader *Downloader) hongguoPlaybackSettings() *hongguoPlaybackSettings {
+	client := downloader.hongguoClient()
+	client.mu.Lock()
+	settings := client.settings
+	if settings == nil && !client.settingsRequested {
+		client.settingsRequested = true
+		go downloader.hongguoRefreshPlaybackConfig(client)
+	}
+	client.mu.Unlock()
+	return settings
 }
 
 func cloneHongguoCatalogState(state *hongguoCatalogState) *hongguoCatalogState {

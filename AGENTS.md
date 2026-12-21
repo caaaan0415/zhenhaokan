@@ -40,6 +40,7 @@ python3 scripts/finish_task.py --message "本次实际完成的变更"
 
 - 源码镜像上传到 `https://github.com/caaaan0415/zhenhaokan`，只在用户明确要求时执行 Git 操作。
 - macOS 版本内置自动更新：发版用 `python3 scripts/package_macos_native.py --notes "…"` 打 DMG 和 `native-mac.json`，再用 `python3 scripts/publish_macos_native.py` 上传到 `us:/var/www/zhenhaokan/`（对应 `https://us.csqapp.xyz/zhenhaokan/`）。
+- iOS 已关闭 App 内推送更新（免费账号 OTA 在手机上装不上）：`UpdateService` 在 iOS 上不请求清单、不打开 `itms-services`，设置里只显示当前版本。发版仍用 `python3 scripts/build_ios_native.py --ipa` 打 ipa、`python3 scripts/publish_ios_native.py --notes "…"` 上传 ipa 与 `native-ios.json`/`native-ios.plist`（后两者只留给以后可能恢复 OTA 时复用），手动安装（数据线 / Finder / AltStore）覆盖即可。bundle 标识用在机标识 `com.chenshengquan.zhenhaokan.RJ8PT64JWW`（`ios_native/project.yml`），不一致会变第二个 App。
 - 每次发版把 `macos_native/project.yml` 的 `CURRENT_PROJECT_VERSION` 加一，否则不会提示更新。
 
 ## 代码与资料
@@ -66,6 +67,6 @@ python3 scripts/finish_task.py --message "本次实际完成的变更"
 - 播放主链路是 mobileV5：先用 `ensureHongguoMobileV5Device` 注册独立设备，再请求 `https://api5-normal-sinfonlinea.fqnovel.com/novel/player/multi_video_model/player/v1`；query 用 `74332` / `7.4.3.32` / `channel=update_64` / `pv_player=74332`，带普通 JSON body，并必须保留 `X-Helios` 和 `X-Medusa`（删掉任一个服务端就返回 200 空正文）。空包时再依次试 `sinfonlineb/player/v1` 和 preload。
 - 目录、详情和搜索仍用 `73932` / `7.3.9.32` / `xiaomi_8662_64` 那套签名（`signHongguoPlayerRequest` / `signHongguoRegisteredRequest`），不要改成播放期参数，也不要去掉签名。
 - 红果搜索是 `GET /reading/bookapi/search/tab/v/`，和详情共用已注册设备；剧集 tab `tab_type=29` 与短剧/综合 tab `tab_type=11` 各取一次合并，合集类内容（`content_type=1003`）只出现在 tab 11。合集详情用 `POST /novel/player/album_detail/v1/` 取分集（`video_detail` 对合集只回全 0 集）。
-- `1004`（普通短剧）和 `1001`（合集里的单条 PUGC 视频）只作为 `mixed_video_id_map` 的键，不要写成顶层 `content_type`。
+- `1004`（普通短剧）和 `1001`（合集里的单条 PUGC 视频）只作为 `mixed_video_id_map` 的键，不要写成顶层 `content_type`。内容类型在搜索 tab、`video_detail`、`album_detail` 阶段记录，播放按记录先用对的键；mobileV5 与 legacy 端点记录空包（30 秒）/报错（5 秒）冷却做健康排序；bytevc2 全不可解时走 OS 播放器兼容参数与 `fallback_api`（`codec_type=3`）协商。远程播放参数 `hg-playback.json`（源文件 `scripts/hg-playback.json`）第一次播放时后台拉取，拉不到用内置默认值。
 - 官网只在 `publicVideoSeo` 对上当前这一集时用该集自己的公开地址，没有就保持失败，不要拿别的集冒充。
 - 红果的 CENC 加密视频由 FFmpegKit 先解到缓存再交给 AVPlayer，首次播放会有短暂准备。

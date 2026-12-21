@@ -30,12 +30,20 @@ struct AppSettings: Codable, Sendable {
     var discoverPreview = false
     var glass = true
     var pictureBrightness: Double = 0.65
+    var pictureSaturation: Double = 0.5
+    var pictureContrast: Double = 0.5
+    var pictureSharpness: Double = 0.5
+    var pictureHue: Double = 0.5
+    var pictureTemperature: Double = 0.5
+    var pictureVignette: Double = 0.5
     var volume: Double = 1
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case source, quality, danmaku, autoNext, discoverPreview, glass, pictureBrightness, volume
+        case source, quality, danmaku, autoNext, discoverPreview, glass
+        case pictureBrightness, pictureSaturation, pictureContrast, pictureSharpness
+        case pictureHue, pictureTemperature, pictureVignette, volume
     }
 
     init(from decoder: any Decoder) throws {
@@ -47,6 +55,12 @@ struct AppSettings: Codable, Sendable {
         discoverPreview = try container.decodeIfPresent(Bool.self, forKey: .discoverPreview) ?? discoverPreview
         glass = try container.decodeIfPresent(Bool.self, forKey: .glass) ?? glass
         pictureBrightness = try container.decodeIfPresent(Double.self, forKey: .pictureBrightness) ?? pictureBrightness
+        pictureSaturation = try container.decodeIfPresent(Double.self, forKey: .pictureSaturation) ?? pictureSaturation
+        pictureContrast = try container.decodeIfPresent(Double.self, forKey: .pictureContrast) ?? pictureContrast
+        pictureSharpness = try container.decodeIfPresent(Double.self, forKey: .pictureSharpness) ?? pictureSharpness
+        pictureHue = try container.decodeIfPresent(Double.self, forKey: .pictureHue) ?? pictureHue
+        pictureTemperature = try container.decodeIfPresent(Double.self, forKey: .pictureTemperature) ?? pictureTemperature
+        pictureVignette = try container.decodeIfPresent(Double.self, forKey: .pictureVignette) ?? pictureVignette
         volume = try container.decodeIfPresent(Double.self, forKey: .volume) ?? volume
     }
 }

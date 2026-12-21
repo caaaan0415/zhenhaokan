@@ -15,9 +15,9 @@ struct SettingsSheet: View {
         @Bindable var app = app
         NavigationStack {
             List {
-                #if os(macOS)
                 Section("更新") {
                     LabeledContent("当前版本", value: appVersion)
+                    #if os(macOS)
                     Button {
                         UpdateService.shared.checkManually()
                     } label: {
@@ -28,8 +28,8 @@ struct SettingsSheet: View {
                         }
                     }
                     .disabled(updateBusy)
+                    #endif
                 }
-                #endif
                 Section("账号") {
                     Button {
                         app.accountSheet = true
@@ -123,7 +123,7 @@ struct SettingsSheet: View {
         switch UpdateService.shared.state {
         case .checking, .downloading:
             return true
-        case .idle, .failed:
+        case .idle, .upToDate, .failed:
             return false
         }
     }
@@ -136,13 +136,21 @@ struct SettingsSheet: View {
         case .downloading(let progress):
             Text("\(Int((progress * 100).rounded()))%")
                 .foregroundStyle(Palette.textSecondary)
+        case .upToDate:
+            Text("已是最新")
+                .font(Typography.badge)
+                .foregroundStyle(Palette.textSecondary)
         case .failed(let message):
             Text(message)
                 .font(Typography.badge)
                 .foregroundStyle(Palette.textSecondary)
                 .lineLimit(1)
         case .idle:
-            EmptyView()
+            if !UpdateService.shared.availableVersion.isEmpty {
+                Text("发现新版本 \(UpdateService.shared.availableVersion)")
+                    .font(Typography.badge)
+                    .foregroundStyle(Palette.amber)
+            }
         }
     }
     #endif

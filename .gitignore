@@ -20,3 +20,4 @@ native/modulecore/bundled/.gitkeep
 *.p12
 *.mobileprovision
 *.xcconfig.local
+.agents-anywhere/

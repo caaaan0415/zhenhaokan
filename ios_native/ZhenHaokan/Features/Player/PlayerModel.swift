@@ -5,6 +5,8 @@ import SwiftUI
 #if os(iOS)
 import MediaPlayer
 import UIKit
+#else
+import AppKit
 #endif
 
 enum PlayerState {
@@ -55,7 +57,6 @@ final class PlayerModel {
     var showSources = false
     var showPicture = false
     var aspect: VideoAspect = .fit
-    var brightness: Double = 0.5
     var isPiPActive = false
     var isFullscreen = false
     var loadingMessage = ""
@@ -83,9 +84,9 @@ final class PlayerModel {
     private var danmakuLastLoad = Date.distantPast
     private var lastPersist = Date.distantPast
     private var lastCloudReport = Date.distantPast
-    private var originalBrightness: CGFloat = 0.5
     private var closed = false
     private var fallbackAttempts = 0
+    private let pictureBox = PictureFilterBox(PictureAdjustments())
     private struct PreparedEpisode {
         var episode: Int
         var quality: Int
@@ -183,7 +184,7 @@ final class PlayerModel {
     func start() async {
         PlayerDiagnostics.log("start drama=\(drama.id) episode=\(episodeNumber) position=\(startPosition)")
         configureAudio()
-        saveOriginalBrightness()
+        pictureBox.update(pictureAdjustments)
         configureObservers()
         #if os(iOS)
         configureRemoteCommands()
@@ -226,6 +227,7 @@ final class PlayerModel {
                 startPlayback()
             }
             resumeOnForeground = false
+            updateIdleTimer()
         default:
             break
         }
@@ -251,17 +253,6 @@ final class PlayerModel {
             wasPlayingBeforeInterruption = false
         @unknown default:
             break
-        }
-        #endif
-    }
-
-    private func saveOriginalBrightness() {
-        #if os(iOS)
-        if let screen = UIApplication.shared.connectedScenes
-            .compactMap({ ($0 as? UIWindowScene)?.screen })
-            .first {
-            originalBrightness = screen.brightness
-            brightness = Double(screen.brightness)
         }
         #endif
     }
@@ -343,8 +334,16 @@ final class PlayerModel {
         player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
     }
 
+    // 播放期间常亮：空闲计时器跟随播放状态与播放意图；暂停、播完、关闭交还系统锁屏。
+    private func updateIdleTimer() {
+        #if os(iOS)
+        UIApplication.shared.isIdleTimerDisabled = state == .playing || state == .buffering || wantsPlayback
+        #endif
+    }
+
     private func updateControlState(_ status: AVPlayer.TimeControlStatus) {
         guard !closed else { return }
+        updateIdleTimer()
         switch status {
         case .playing:
             handoffDeadline = .distantPast
@@ -366,6 +365,13 @@ final class PlayerModel {
                player.rate == 0, item.currentTime().seconds < 0.5 {
                 handoffDeadline = .distantPast
                 player.playImmediately(atRate: Float(rate > 0 ? rate : 1))
+                return
+            }
+            // 回前台切音频会话会让 AVPlayer 瞬间 .paused；还有播放意图就直接续播，
+            // 不清意图，否则回 App 后播放器停在暂停等手动点播放。
+            if wantsPlayback, !inBackground, player.rate == 0,
+               state != .loading, state != .failed, state != .ended {
+                player.play()
                 return
             }
             if state == .playing, player.rate == 0 {
@@ -602,6 +608,7 @@ final class PlayerModel {
     }
 
     private func attachItem(_ item: AVPlayerItem) {
+        item.videoComposition = videoPictureComposition(asset: item.asset, box: pictureBox)
         itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             guard item.status == .failed else { return }
             let itemID = ObjectIdentifier(item)
@@ -910,6 +917,7 @@ final class PlayerModel {
                 player.rate = speed
             }
         }
+        updateIdleTimer()
     }
 
     func persist(force: Bool = false) {
@@ -948,6 +956,7 @@ final class PlayerModel {
             startPlayback()
             state = .playing
         }
+        updateIdleTimer()
         controlsVisible = true
         updateNowPlaying(force: true)
     }
@@ -1158,13 +1167,66 @@ final class PlayerModel {
         set { app.settings.pictureBrightness = min(max(newValue, 0), 1) }
     }
 
-    func setBrightness(_ value: Double) {
-        brightness = min(max(value, 0), 1)
-        #if os(iOS)
-        UIApplication.shared.connectedScenes
-            .compactMap { ($0 as? UIWindowScene)?.screen }
-            .first?.brightness = CGFloat(brightness)
-        #endif
+    var pictureSaturation: Double {
+        get { app.settings.pictureSaturation }
+        set { app.settings.pictureSaturation = min(max(newValue, 0), 1) }
+    }
+
+    var pictureContrast: Double {
+        get { app.settings.pictureContrast }
+        set { app.settings.pictureContrast = min(max(newValue, 0), 1) }
+    }
+
+    var pictureSharpness: Double {
+        get { app.settings.pictureSharpness }
+        set { app.settings.pictureSharpness = min(max(newValue, 0), 1) }
+    }
+
+    var pictureHue: Double {
+        get { app.settings.pictureHue }
+        set { app.settings.pictureHue = min(max(newValue, 0), 1) }
+    }
+
+    var pictureTemperature: Double {
+        get { app.settings.pictureTemperature }
+        set { app.settings.pictureTemperature = min(max(newValue, 0), 1) }
+    }
+
+    var pictureVignette: Double {
+        get { app.settings.pictureVignette }
+        set { app.settings.pictureVignette = min(max(newValue, 0), 1) }
+    }
+
+    var pictureAdjustments: PictureAdjustments {
+        PictureAdjustments(
+            brightness: app.settings.pictureBrightness,
+            saturation: app.settings.pictureSaturation,
+            contrast: app.settings.pictureContrast,
+            sharpness: app.settings.pictureSharpness,
+            hue: app.settings.pictureHue,
+            temperature: app.settings.pictureTemperature,
+            vignette: app.settings.pictureVignette
+        )
+    }
+
+    func commitPictureAdjustments(_ adjustments: PictureAdjustments) {
+        app.settings.pictureBrightness = adjustments.brightness
+        app.settings.pictureSaturation = adjustments.saturation
+        app.settings.pictureContrast = adjustments.contrast
+        app.settings.pictureSharpness = adjustments.sharpness
+        app.settings.pictureHue = adjustments.hue
+        app.settings.pictureTemperature = adjustments.temperature
+        app.settings.pictureVignette = adjustments.vignette
+        pictureBox.update(adjustments)
+    }
+
+    // 拖动期间实时预览：只改逐帧滤镜的当前值，不落盘、不重建 composition。
+    func previewPictureAdjustments(_ adjustments: PictureAdjustments) {
+        pictureBox.update(adjustments)
+    }
+
+    func endPicturePreview() {
+        pictureBox.update(pictureAdjustments)
     }
 
     private var followingNumber: Int? {
@@ -1341,6 +1403,9 @@ final class PlayerModel {
         }
         guard !closed else { return }
         closed = true
+        #if os(iOS)
+        UIApplication.shared.isIdleTimerDisabled = false
+        #endif
         generation += 1
         retryTask?.cancel()
         retryTask = nil
@@ -1396,9 +1461,6 @@ final class PlayerModel {
             await app.api.cancelPlayback()
         }
         #if os(iOS)
-        UIApplication.shared.connectedScenes
-            .compactMap { ($0 as? UIWindowScene)?.screen }
-            .first?.brightness = originalBrightness
         PlaybackAudio.deactivate()
         #endif
     }

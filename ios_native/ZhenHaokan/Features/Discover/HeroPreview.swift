@@ -14,7 +14,7 @@ struct HeroPreview: View {
     @State private var generation = 0
 
     var body: some View {
-        PlayerLayerView(player: player, gravity: .resizeAspectFill, brightness: app.settings.pictureBrightness)
+        PlayerLayerView(player: player, gravity: .resizeAspectFill)
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -69,6 +69,18 @@ struct HeroPreview: View {
             session = plan.session
             player.isMuted = true
             let item = AVPlayerItem(url: url)
+            item.videoComposition = videoPictureComposition(
+                asset: item.asset,
+                box: PictureFilterBox(PictureAdjustments(
+                    brightness: app.settings.pictureBrightness,
+                    saturation: app.settings.pictureSaturation,
+                    contrast: app.settings.pictureContrast,
+                    sharpness: app.settings.pictureSharpness,
+                    hue: app.settings.pictureHue,
+                    temperature: app.settings.pictureTemperature,
+                    vignette: app.settings.pictureVignette
+                ))
+            )
             player.replaceCurrentItem(with: item)
             player.play()
             visible = true

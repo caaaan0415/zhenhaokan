@@ -1,7 +1,10 @@
+import Foundation
 #if os(macOS)
 import AppKit
 import CryptoKit
-import Foundation
+#else
+import UIKit
+#endif
 
 @MainActor
 @Observable
@@ -12,6 +15,7 @@ final class UpdateService {
         case idle
         case checking
         case downloading(Double)
+        case upToDate
         case failed(String)
     }
 
@@ -19,10 +23,16 @@ final class UpdateService {
     var availableVersion = ""
     var availableNotes = ""
 
-    private static let manifestDefaults = [
-        "https://us.csqapp.xyz/zhenhaokan/native-mac.json",
-        "https://github.com/caaaan0415/guoapp/releases/latest/download/native-mac.json",
-    ]
+    private static let manifestDefaults: [String] = {
+        #if os(macOS)
+        return [
+            "https://us.csqapp.xyz/zhenhaokan/native-mac.json",
+            "https://github.com/caaaan0415/guoapp/releases/latest/download/native-mac.json",
+        ]
+        #else
+        return []
+        #endif
+    }()
 
     private var manifestURLs: [String] {
         if let override = UserDefaults.standard.string(forKey: "updateManifestURL"), Self.acceptable(override) {
@@ -72,18 +82,23 @@ final class UpdateService {
     }
 
     func checkAutomatically() {
-        guard state == .idle else { return }
+        #if os(iOS)
+        return
+        #else
+        guard state == .idle || state == .upToDate else { return }
         if diagnostics {
             Task { await runDiagnostics() }
             return
         }
         Task {
             if let offer = await fetchOffer(silent: true) {
-                await present(offer)
+                await present(offer, automatic: true)
             }
         }
+        #endif
     }
 
+    #if os(macOS)
     private func runDiagnostics() async {
         log("diagnostics start local=\(localBuild) target=\(targetAppPath) manifests=\(manifestURLs.joined(separator: ","))")
         guard let offer = await fetchOffer(silent: true) else {
@@ -98,14 +113,22 @@ final class UpdateService {
             log("diagnostics failed \(error.localizedDescription)")
         }
     }
+    #endif
 
     func checkManually() {
-        guard state == .idle else { return }
+        #if os(iOS)
+        return
+        #else
+        guard state == .idle || state == .upToDate else { return }
         Task {
-            if let offer = await fetchOffer(silent: false) {
-                await present(offer)
+            let offer = await fetchOffer(silent: false)
+            if let offer {
+                await present(offer, automatic: false)
+            } else if case .idle = state {
+                state = .upToDate
             }
         }
+        #endif
     }
 
     private struct Offer {
@@ -126,7 +149,9 @@ final class UpdateService {
                 availableVersion = offer?.version ?? ""
                 availableNotes = offer?.notes ?? ""
                 if offer == nil, !silent {
+                    #if os(macOS)
                     notify("已是最新版本", "当前构建 \(localBuild) 已是最新。")
+                    #endif
                 }
                 return offer
             } catch {
@@ -135,7 +160,11 @@ final class UpdateService {
         }
         if !silent, !diagnostics {
             let message = lastError ?? "暂时无法检查更新"
+            #if os(macOS)
             notify("检查更新失败", message)
+            #else
+            state = .failed(message)
+            #endif
         }
         log("diagnostics fetch failed \(lastError ?? "")")
         return nil
@@ -152,10 +181,9 @@ final class UpdateService {
         }
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let remoteBuild = intValue(object["build"]),
-              let macos = object["macos"] as? [String: Any],
-              let downloadURL = macos["url"] as? String,
+              let downloadURL = Self.platformURL(of: object),
               Self.acceptable(downloadURL),
-              let digest = macos["sha256"] as? String,
+              let digest = Self.platformDigest(of: object),
               digest.count == 64 else {
             throw UpdateFailure("更新清单无法读取")
         }
@@ -167,7 +195,24 @@ final class UpdateService {
                      sha256: digest.lowercased(), forced: minBuild > localBuild)
     }
 
-    private func present(_ offer: Offer) async {
+    private static func platformPayload(of object: [String: Any]) -> [String: Any]? {
+        #if os(iOS)
+        return object["ios"] as? [String: Any]
+        #else
+        return object["macos"] as? [String: Any]
+        #endif
+    }
+
+    private static func platformURL(of object: [String: Any]) -> String? {
+        platformPayload(of: object)?["url"] as? String
+    }
+
+    private static func platformDigest(of object: [String: Any]) -> String? {
+        platformPayload(of: object)?["sha256"] as? String
+    }
+
+    #if os(macOS)
+    private func present(_ offer: Offer, automatic: Bool) async {
         if diagnostics {
             do {
                 try await downloadAndInstall(offer)
@@ -192,7 +237,9 @@ final class UpdateService {
             notify("更新失败", error.localizedDescription)
         }
     }
+    #endif
 
+    #if os(macOS)
     private func downloadAndInstall(_ offer: Offer) async throws {
         guard let url = URL(string: offer.url) else { throw UpdateFailure("更新地址无效") }
         let panel = ProgressPanel(title: "正在下载更新 \(offer.version)")
@@ -288,6 +335,8 @@ final class UpdateService {
         alert.runModal()
     }
 
+    #endif
+
     private func intValue(_ value: Any?) -> Int? {
         if let number = value as? Int { return number }
         if let number = value as? NSNumber { return number.intValue }
@@ -304,6 +353,7 @@ struct UpdateFailure: LocalizedError {
     var errorDescription: String? { message }
 }
 
+#if os(macOS)
 private final class UpdateDownloader: NSObject, URLSessionDownloadDelegate {
     static let shared = UpdateDownloader()
 

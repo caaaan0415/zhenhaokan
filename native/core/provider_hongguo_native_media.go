@@ -12,20 +12,49 @@ import (
 	"time"
 )
 
+// errHongguoUndecodable 标记端点有回模型、但流全是系统解不了的编码（bytevc2）；
+// 上层据此发起 OS 播放器兼容请求与 fallback_api 协商。
+var errHongguoUndecodable = errors.New("红果 App 未返回兼容的媒体，已跳过不支持的编码")
+
+// hongguoOrderedContentTypes 决定 mixed_video_id_map 键的尝试顺序：详情/搜索
+// 记过内容类型就先用对的键，没记录时保持 1004 在前。
+func hongguoOrderedContentTypes(known string) []string {
+	if known == "1001" {
+		return []string{"1001", "1004"}
+	}
+	return []string{"1004", "1001"}
+}
+
+var hongguoLegacyPlaybackRoutes = []struct{ key, path string }{
+	{"legacy-multi", hongguoPlaybackMultiPath},
+	{"legacy-player", hongguoPlaybackPath},
+	{"legacy-default", hongguoPlaybackDefaultPath},
+}
+
 func (downloader *Downloader) resolveHongguoAppMedia(ctx context.Context, videoID string) (providerMedia, error) {
 	if !hongguoNumericID.MatchString(videoID) {
 		return providerMedia{}, errors.New("红果视频 ID 无效")
 	}
 	var lastErr error
-	// 普通短剧是 1004，合集里的单条 PUGC 视频是 1001；两种内容键都试一遍。
-	for _, contentType := range []string{"1004", "1001"} {
+	for _, contentType := range hongguoOrderedContentTypes(downloader.hongguoContentType(videoID)) {
 		if media, err := downloader.resolveHongguoMobileV5Media(ctx, videoID, contentType); err == nil {
 			return media, nil
 		} else {
 			lastErr = err
 		}
-		for _, path := range []string{hongguoPlaybackMultiPath, hongguoPlaybackPath, hongguoPlaybackDefaultPath} {
-			result, err := downloader.hongguoAppRequest(ctx, http.MethodPost, path, nil, hongguoPlaybackPayload(videoID, contentType))
+		client := downloader.hongguoClient()
+		client.mu.Lock()
+		routes := client.orderHongguoPlaybackRoutes(hongguoLegacyRouteKeys(), time.Now())
+		client.mu.Unlock()
+		for _, route := range routes {
+			result, err := downloader.hongguoAppRequest(ctx, http.MethodPost, hongguoLegacyPlaybackPath(route), nil, hongguoPlaybackPayload(videoID, contentType))
+			client.mu.Lock()
+			if err == nil {
+				client.clearHongguoPlaybackRoute(route)
+			} else {
+				client.noteHongguoPlaybackRoute(route, strings.Contains(err.Error(), "空包") || strings.Contains(err.Error(), "格式异常"), time.Now())
+			}
+			client.mu.Unlock()
 			if err != nil {
 				lastErr = err
 				continue
@@ -38,6 +67,23 @@ func (downloader *Downloader) resolveHongguoAppMedia(ctx context.Context, videoI
 		}
 	}
 	return providerMedia{}, lastErr
+}
+
+func hongguoLegacyRouteKeys() []string {
+	keys := make([]string, 0, len(hongguoLegacyPlaybackRoutes))
+	for _, route := range hongguoLegacyPlaybackRoutes {
+		keys = append(keys, route.key)
+	}
+	return keys
+}
+
+func hongguoLegacyPlaybackPath(key string) string {
+	for _, route := range hongguoLegacyPlaybackRoutes {
+		if route.key == key {
+			return route.path
+		}
+	}
+	return ""
 }
 
 func hongguoPlaybackPayload(videoID, contentType string) map[string]any {
@@ -59,6 +105,12 @@ func hongguoPlaybackPayload(videoID, contentType string) map[string]any {
 }
 
 func hongguoAppMediaFromResult(result map[string]any, videoID string) (providerMedia, error) {
+	media, err, _ := hongguoAppMediaFromResultEx(result, videoID)
+	return media, err
+}
+
+// hongguoAppMediaFromResultEx 额外带回模型里的 fallback_api 地址，供编码协商使用。
+func hongguoAppMediaFromResultEx(result map[string]any, videoID string) (providerMedia, error, string) {
 	data := nestedMap(result, "data")
 	if item, ok := data[videoID].(map[string]any); ok {
 		if encoded, ok := item["video_model"].(string); ok && encoded != "" {
@@ -66,6 +118,7 @@ func hongguoAppMediaFromResult(result map[string]any, videoID string) (providerM
 		}
 	}
 	model, _ := data["video_model"].(map[string]any)
+	fallbackURL := mapString(model, "fallback_api")
 	if encoded, ok := data["video_model"].(string); ok && encoded != "" {
 		if decoded, err := decodeHongguoBase64(encoded); err == nil && len(decoded) > 0 {
 			encoded = string(decoded)
@@ -73,8 +126,9 @@ func hongguoAppMediaFromResult(result map[string]any, videoID string) (providerM
 		decoder := json.NewDecoder(strings.NewReader(encoded))
 		decoder.UseNumber()
 		if err := decoder.Decode(&model); err != nil {
-			return providerMedia{}, errors.New("红果 App 播放信息格式异常")
+			return providerMedia{}, errors.New("红果 App 播放信息格式异常"), ""
 		}
+		fallbackURL = mapString(model, "fallback_api")
 	}
 	if len(model) == 0 {
 		if rows := anyList(data["video_list"]); len(rows) > 0 {
@@ -85,7 +139,8 @@ func hongguoAppMediaFromResult(result map[string]any, videoID string) (providerM
 			}
 		}
 	}
-	return selectHongguoAppMedia(model)
+	media, err := selectHongguoAppMedia(model)
+	return media, err, fallbackURL
 }
 
 func selectHongguoAppMedia(model map[string]any) (providerMedia, error) {
@@ -156,7 +211,7 @@ func selectHongguoAppMedia(model map[string]any) (providerMedia, error) {
 	if keyErr != nil {
 		return providerMedia{}, fmt.Errorf("红果 App 媒体密钥不可用: %w", keyErr)
 	}
-	return providerMedia{}, errors.New("红果 App 未返回兼容的媒体，已跳过不支持的编码")
+	return providerMedia{}, errHongguoUndecodable
 }
 
 func hongguoMediaAddresses(info map[string]any) []string {
