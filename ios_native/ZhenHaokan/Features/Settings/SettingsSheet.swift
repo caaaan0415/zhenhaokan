@@ -11,6 +11,18 @@ struct SettingsSheet: View {
         return "\(version) (\(build))"
     }
 
+    #if os(iOS)
+    private var backPlacement: ToolbarItemPlacement { .cancellationAction }
+    #endif
+
+    private var sheetTitle: String {
+        #if os(macOS)
+        ""
+        #else
+        "设置"
+        #endif
+    }
+
     var body: some View {
         @Bindable var app = app
         NavigationStack {
@@ -99,21 +111,45 @@ struct SettingsSheet: View {
                         }
                     }
                 }
-                Section("关于") {
-                    LabeledContent("原生版", value: appVersion)
-                    LabeledContent("本地核心", value: app.build.version)
-                    LabeledContent("站源", value: app.build.allSources ? "全站源" : "仅红果")
-                }
             }
             .scrollContentBackground(.hidden)
             .background(AppBackground())
-            .navigationTitle("设置")
+            .navigationTitle(sheetTitle)
             .inlineTitleChrome()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                #if os(iOS)
+                ToolbarItem(placement: backPlacement) {
                     Button("返回", systemImage: "chevron.backward") { dismiss() }
                 }
+                #endif
             }
+            #if os(macOS)
+            // macOS 的 sheet 工具栏沉在底栏，返回会离标题很远；改在内容顶部做返回＋标题行。
+            .safeAreaInset(edge: .top, spacing: 0) {
+                HStack(spacing: 10) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "chevron.backward")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Palette.textPrimary)
+                            .frame(width: 32, height: 32)
+                            .background(Circle().fill(Color.white.opacity(0.08)))
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.6))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("返回")
+                    Text("设置")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Palette.textPrimary)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, Metrics.pagePadding)
+                .padding(.vertical, 10)
+                .background(AppBackground())
+            }
+            .toolbar(.hidden, for: .windowToolbar)
+            #endif
         }
         .tint(Palette.amber)
     }

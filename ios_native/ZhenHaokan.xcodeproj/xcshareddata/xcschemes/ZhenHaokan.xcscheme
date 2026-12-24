@@ -21,6 +21,20 @@
                ReferencedContainer = "container:ZhenHaokan.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "24E5E33F96033C06DC0E5888"
+               BuildableName = "ZhenHaokanUITests.xctest"
+               BlueprintName = "ZhenHaokanUITests"
+               ReferencedContainer = "container:ZhenHaokan.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
@@ -39,7 +53,20 @@
          </BuildableReference>
       </MacroExpansion>
       <Testables>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "24E5E33F96033C06DC0E5888"
+               BuildableName = "ZhenHaokanUITests.xctest"
+               BlueprintName = "ZhenHaokanUITests"
+               ReferencedContainer = "container:ZhenHaokan.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
+      <CommandLineArguments>
+      </CommandLineArguments>
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"

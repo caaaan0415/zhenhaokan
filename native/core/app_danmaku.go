@@ -21,7 +21,7 @@ func (engine *nativeEngine) nativeDanmaku(ctx context.Context, input nativeInput
 	}
 	page, err := engine.downloader.hongguoDanmaku(ctx, choice.danmakuSeries, choice.danmakuVideo, input.StartMS, input.DurationMS)
 	if err != nil {
-		return hongguoDanmakuPage{}, err
+		return hongguoDanmakuPage{}, nativeDanmakuError(err)
 	}
 	engine.mu.Lock()
 	_, exists = engine.playbacks[input.PlaybackSession]
@@ -29,5 +29,13 @@ func (engine *nativeEngine) nativeDanmaku(ctx context.Context, input nativeInput
 	if !exists {
 		return hongguoDanmakuPage{}, errors.New("播放会话已过期")
 	}
-	return page, ctx.Err()
+	return page, nativeDanmakuError(ctx.Err())
+}
+
+// nativeDanmakuError 把超时换成用户能读懂的中文；取消保持原样交给上层静默重试。
+func nativeDanmakuError(err error) error {
+	if err != nil && errors.Is(err, context.DeadlineExceeded) {
+		return errors.New("弹幕请求超时，请稍后重试")
+	}
+	return err
 }

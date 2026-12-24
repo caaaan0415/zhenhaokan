@@ -245,19 +245,32 @@ final class UpdateService {
         let panel = ProgressPanel(title: "正在下载更新 \(offer.version)")
         panel.show()
         defer { panel.close() }
-        let file = try await UpdateDownloader.shared.download(url) { [weak self] progress in
-            guard let self else { return }
-            Task { @MainActor in
-                self.state = .downloading(progress)
-                panel.update(progress)
+        var lastError: Error?
+        var file: URL?
+        for _ in 0..<2 {
+            do {
+                file = try await UpdateDownloader.shared.download(url) { [weak self] progress in
+                    guard let self else { return }
+                    Task { @MainActor in
+                        self.state = .downloading(progress)
+                        panel.update(progress)
+                    }
+                }
+                break
+            } catch {
+                lastError = error
+                log("download attempt failed, retrying: \(error.localizedDescription)")
             }
         }
+        guard let file else { throw lastError ?? UpdateFailure("下载失败") }
         state = .downloading(1)
+        log("download finished bytes=\((try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? -1)")
         let digest = try sha256(of: file)
         guard digest == offer.sha256 else {
             try? FileManager.default.removeItem(at: file)
             throw UpdateFailure("安装包校验失败")
         }
+        log("sha256 verified, launching helper")
         try launchHelper(dmg: file)
     }
 
@@ -276,15 +289,29 @@ final class UpdateService {
             throw UpdateFailure("更新程序缺失")
         }
         let staged = try stageHelper(from: executable)
-        let opened = run("/usr/bin/open", [
+        signAdHoc(staged)
+        let ready = URL(fileURLWithPath: "/tmp/zhenhaokan-updater.ready")
+        try? FileManager.default.removeItem(at: ready)
+        let opened = runAndWait("/usr/bin/open", [
             "-n", "-a", staged.path, "--args",
             "--pid", "\(ProcessInfo.processInfo.processIdentifier)",
             "--dmg", dmg.path,
             "--target", targetAppPath,
         ])
         guard opened == 0 else { throw UpdateFailure("无法启动更新程序") }
-        log("diagnostics helper launched")
+        // 等助手就绪再退出：立刻退会把刚拉起的助手一起带走，更新就卡在旧版本上循环提醒。
+        let deadline = Date().addingTimeInterval(6)
+        while Date() < deadline, !FileManager.default.fileExists(atPath: ready.path) {
+            usleep(100_000)
+        }
+        log("helper ready=\(FileManager.default.fileExists(atPath: ready.path)) terminating pid=\(ProcessInfo.processInfo.processIdentifier)")
         NSApp.terminate(nil)
+        // terminate 会被窗口或模态吃掉：3 秒后还活着就 stop 硬退，别让更新卡在旧实例上。
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self else { return }
+            self.log("terminate fallback stop")
+            NSApp.stop(nil)
+        }
     }
 
     private func stageHelper(from executable: URL) throws -> URL {
@@ -312,7 +339,12 @@ final class UpdateService {
         return bundle
     }
 
-    private func run(_ tool: String, _ arguments: [String]) -> Int32 {
+    // 改写 Info.plist 会让拷贝出来的助手签名失效（AMFI 报 no CMS blob），先就地 ad-hoc 重签。
+    private func signAdHoc(_ bundle: URL) {
+        _ = runAndWait("/usr/bin/codesign", ["--force", "--sign", "-", "--timestamp=none", bundle.path])
+    }
+
+    private func runAndWait(_ tool: String, _ arguments: [String]) -> Int32 {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = arguments
@@ -361,14 +393,20 @@ private final class UpdateDownloader: NSObject, URLSessionDownloadDelegate {
     private var continuation: CheckedContinuation<URL, Error>?
     private var progressHandler: ((Double) -> Void)?
     private var destination: URL?
+    private var stallTask: Task<Void, Never>?
+    private var lastProgress = Date()
 
     func download(_ url: URL, progress: @escaping (Double) -> Void) async throws -> URL {
         try await withCheckedThrowingContinuation { continuation in
             self.continuation = continuation
             self.progressHandler = progress
+            self.lastProgress = Date()
+            self.startStallWatch()
             let configuration = URLSessionConfiguration.ephemeral
             configuration.timeoutIntervalForRequest = 60
-            let session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
+            let delegateQueue = OperationQueue()
+            delegateQueue.maxConcurrentOperationCount = 1
+            let session = URLSession(configuration: configuration, delegate: self, delegateQueue: delegateQueue)
             self.session = session
             var request = URLRequest(url: url)
             request.setValue("zhenhaokan", forHTTPHeaderField: "User-Agent")
@@ -376,10 +414,25 @@ private final class UpdateDownloader: NSObject, URLSessionDownloadDelegate {
         }
     }
 
+    private func startStallWatch() {
+        stallTask?.cancel()
+        stallTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                guard let self, !Task.isCancelled else { return }
+                if Date().timeIntervalSince(self.lastProgress) > 45 {
+                    self.finish(.failure(UpdateFailure("下载停滞")))
+                    return
+                }
+            }
+        }
+    }
+
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                     didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
                     totalBytesExpectedToWrite: Int64) {
         guard totalBytesExpectedToWrite > 0 else { return }
+        lastProgress = Date()
         progressHandler?(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))
     }
 
@@ -407,6 +460,8 @@ private final class UpdateDownloader: NSObject, URLSessionDownloadDelegate {
     }
 
     private func finish(_ result: Result<URL, Error>) {
+        stallTask?.cancel()
+        stallTask = nil
         session?.invalidateAndCancel()
         session = nil
         progressHandler = nil

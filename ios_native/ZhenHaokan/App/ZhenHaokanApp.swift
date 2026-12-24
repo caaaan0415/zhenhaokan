@@ -26,7 +26,7 @@ struct ZhenHaokanApp: App {
                     UpdateService.shared.checkAutomatically()
                 }
                 #if os(macOS)
-                .frame(minWidth: 900, minHeight: 600)
+                .frame(minWidth: 280, minHeight: 160)
                 #endif
         }
         #if os(macOS)

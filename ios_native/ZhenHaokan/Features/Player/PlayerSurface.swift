@@ -116,10 +116,16 @@ final class PictureFilterBox: @unchecked Sendable {
     }
 }
 
+#if !targetEnvironment(simulator)
 private let pictureContext = CIContext(options: [.cacheIntermediates: false])
+#endif
 
 // AVPlayerLayer 的 filters 在播放器直通渲染路径上不生效，画面调整改走 videoComposition 逐帧滤镜。
 func videoPictureComposition(asset: AVAsset, box: PictureFilterBox) -> AVVideoComposition? {
+    #if targetEnvironment(simulator)
+    // 模拟器上逐帧 CI 滤镜会让 HEVC item 直接失败（这项操作无法完成），开发预览跳过滤镜链。
+    return nil
+    #else
     guard !asset.tracks(withMediaType: .video).isEmpty else { return nil }
     return AVVideoComposition(asset: asset) { request in
         let source = request.sourceImage
@@ -135,6 +141,7 @@ func videoPictureComposition(asset: AVAsset, box: PictureFilterBox) -> AVVideoCo
         }
         request.finish(with: image.cropped(to: source.extent), context: pictureContext)
     }
+    #endif
 }
 
 func videoPictureFilters(_ adjustments: PictureAdjustments) -> [CIFilter]? {

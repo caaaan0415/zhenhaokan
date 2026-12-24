@@ -13,8 +13,8 @@ settings:
     SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
     SWIFT_APPROACHABLE_CONCURRENCY: YES
     SWIFT_STRICT_CONCURRENCY: minimal
-    MARKETING_VERSION: "1.5.3"
-    CURRENT_PROJECT_VERSION: "49"
+    MARKETING_VERSION: "1.6.0"
+    CURRENT_PROJECT_VERSION: "69"
     IPHONEOS_DEPLOYMENT_TARGET: "27.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     SUPPORTS_MACCATALYST: NO
@@ -74,12 +74,29 @@ targets:
       - sdk: CoreMedia.framework
       - sdk: CoreVideo.framework
       - sdk: AudioToolbox.framework
+  ZhenHaokanUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ZhenHaokanUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.chenshengquan.zhenhaokan.uitests
+        TEST_TARGET_NAME: ZhenHaokan
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: ZhenHaokan
 schemes:
   ZhenHaokan:
     build:
       targets:
         ZhenHaokan: all
+        ZhenHaokanUITests: test
     run:
       config: Debug
+    test:
+      config: Debug
+      targets:
+        - ZhenHaokanUITests
     archive:
       config: Release

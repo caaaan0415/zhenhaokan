@@ -33,6 +33,8 @@ final class AppModel {
     let api = CoreAPI.shared
     let library = LocalLibrary()
     let toast = ToastCenter()
+    let reservations = ReservationCenter()
+    let chase = ChaseCenter()
     let fold = FoldState()
     var settings: AppSettings {
         didSet { library.settings = settings }
@@ -125,6 +127,61 @@ final class AppModel {
         return library.history.filter { channelsUnlocked || $0.drama.source == "hongguo" }
     }
 
+    var visibleLocalFavorites: [Drama] {
+        _ = libraryRevision
+        return library.favorites.filter { channelsUnlocked || $0.source == "hongguo" }
+    }
+
+    var visibleChasing: [Drama] {
+        _ = libraryRevision
+        return library.chasing.map(\.drama).filter { channelsUnlocked || $0.source == "hongguo" }
+    }
+
+    var cloudFavoriteIDs: Set<String> = []
+    private var cloudFavoritesLoaded = false
+    private var cloudFavoritesBusy = false
+
+    func refreshCloudFavorites() async {
+        guard account.loggedIn else {
+            cloudFavoriteIDs = []
+            cloudFavoritesLoaded = false
+            return
+        }
+        var ids = Set<String>()
+        var page = 1
+        var loaded = false
+        while page <= 20 {
+            guard let result = try? await api.hongguoLibrary(kind: "favorites", page: page) else { break }
+            loaded = true
+            ids.formUnion(result.items.map(\.id))
+            guard result.hasMore else { break }
+            page += 1
+        }
+        cloudFavoriteIDs = ids
+        cloudFavoritesLoaded = loaded
+    }
+
+    func ensureCloudFavorites() async {
+        guard account.loggedIn, !cloudFavoritesLoaded, !cloudFavoritesBusy else { return }
+        cloudFavoritesBusy = true
+        defer { cloudFavoritesBusy = false }
+        await refreshCloudFavorites()
+    }
+
+    func syncChaseShelf() async {
+        guard account.loggedIn else { return }
+        var shelf: [Drama] = []
+        var page = 1
+        while page <= 5 {
+            guard let result = try? await api.hongguoLibrary(kind: "favorites", page: page) else { break }
+            shelf.append(contentsOf: result.items)
+            guard result.hasMore else { break }
+            page += 1
+        }
+        guard library.mergeChaseShelf(shelf) else { return }
+        touchLibrary()
+    }
+
     var continueWatching: WatchEntry? {
         let entries = visibleHistory
         return entries.first { !$0.finished } ?? entries.first
@@ -150,6 +207,8 @@ final class AppModel {
             phase = .ready
             await loadCachedSources()
             await refreshAccount()
+            await reservations.check(app: self)
+            await chase.check(app: self)
         } catch {
             phase = .failed(error.localizedDescription)
         }
@@ -171,6 +230,18 @@ final class AppModel {
         } catch {
             account = HongguoAccount()
         }
+    }
+
+    func applyLogin(_ account: HongguoAccount) {
+        self.account = account
+        guard account.loggedIn else {
+            cloudFavoriteIDs = []
+            cloudFavoritesLoaded = false
+            return
+        }
+        Task { await reservations.check(app: self) }
+        Task { await refreshCloudFavorites() }
+        Task { await syncChaseShelf() }
     }
 
     func setChannel(_ channel: SourceChannel) {

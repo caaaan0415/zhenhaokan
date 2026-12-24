@@ -1,7 +1,7 @@
 {
   "id": "huangguo-old",
   "name": "黄果旧版",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "旧 API 剧库",
   "runtime": "js",
   "api": 1,

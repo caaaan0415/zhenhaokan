@@ -132,29 +132,6 @@ struct PlayerLayerView: View {
 }
 
 #if os(iOS)
-struct AirPlayButton: UIViewRepresentable {
-    func makeUIView(context: Context) -> AVRoutePickerView {
-        let view = AVRoutePickerView()
-        view.tintColor = UIColor(Palette.textPrimary)
-        view.activeTintColor = UIColor(Palette.amber)
-        view.prioritizesVideoDevices = true
-        return view
-    }
-
-    func updateUIView(_ view: AVRoutePickerView, context: Context) {}
-}
-#else
-struct AirPlayButton: View {
-    var body: some View {
-        Image(systemName: "airplayvideo")
-            .font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(Palette.textPrimary)
-            .frame(width: 34, height: 30)
-    }
-}
-#endif
-
-#if os(iOS)
 @MainActor
 final class SystemVolumeBridge {
     private weak var host: MPVolumeView?

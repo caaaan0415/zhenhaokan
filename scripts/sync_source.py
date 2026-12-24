@@ -10,7 +10,7 @@ SOURCE_DIRECTORIES = {
     'native', 'scripts', 'ios_native', 'macos_native',
 }
 SOURCE_FILES = {
-    '.gitattributes', '.gitignore', 'AGENTS.md', 'README.md', 'LICENSE',
+    '.gitattributes', '.gitignore', 'AGENTS.md', 'README.md', 'PROJECT.md', 'LICENSE',
 }
 EXCLUDED_DIRECTORIES = {
     '.git', '.build', 'build', 'dist', '.work', 'DerivedData', 'Frameworks', 'Helpers',
@@ -36,7 +36,7 @@ SOURCE_ASSETS = {
     'native/core/hongguo_f13_blob.gz',
 }
 REQUIRED_FILES = {
-    'AGENTS.md', 'README.md', 'LICENSE',
+    'AGENTS.md', 'README.md', 'PROJECT.md', 'LICENSE',
     'native/go.mod', 'native/go.sum', 'native/bridge/main.go', 'native/cmd/macos_updater/main.go',
     'native/modulecore/module_loader.go',
     'native/modulecore/bundled/huangguoai/manifest.json',
@@ -46,6 +46,7 @@ REQUIRED_FILES = {
     'scripts/package_macos_native.py', 'scripts/publish_macos_native.py', 'scripts/finish_task.py',
     'scripts/hg-playback.json', 'scripts/publish_ios_native.py',
     'ios_native/project.yml', 'ios_native/ZhenHaokan/App/ZhenHaokanApp.swift',
+    'ios_native/ZhenHaokanUITests/DanmakuLaunchUITests.swift',
     'macos_native/project.yml', 'macos_native/ZhenHaokanMac/Info.plist',
 }
 

@@ -40,6 +40,7 @@ const (
 	hongguoLikeListPath      = "/reading/ugc/action/mget/v"
 	hongguoReserveListPath   = "/reading/user/subscribe/list/v1/"
 	hongguoReservePath       = "/reading/user/subscribe/delete/v"
+	hongguoReserveAddPath    = "/reading/bookapi/search/uncover_subscribe/v1/"
 	hongguoPersonalPath      = "/reading/bookapi/bookmall/tab/v"
 	hongguoBookmallCellPath  = "/reading/bookapi/bookmall/cell/change/v"
 )
@@ -606,15 +607,21 @@ func (engine *nativeEngine) hongguoReservation(ctx context.Context, drama native
 	if _, err := engine.requireHongguoAccount(); err != nil {
 		return nil, err
 	}
-	if command != "remove" {
-		return nil, errors.New("对照客户端只有预约列表和取消接口，新增预约没有可调用的地址")
-	}
 	seriesID, err := hongguoSeriesID(drama)
 	if err != nil {
 		return nil, err
 	}
+	path := hongguoReservePath
 	payload := map[string]any{"book_id": seriesID, "series_id": seriesID, "book_type": 2, "op_type": 2, "tab_type": 13, "req_ids": []string{seriesID}}
-	result, _, err := engine.downloader.hongguoAccountCall(ctx, http.MethodPost, hongguoReservePath, nil, nil, payload)
+	if command != "remove" {
+		id, parseErr := strconv.ParseInt(seriesID, 10, 64)
+		if parseErr != nil || id < 1 {
+			return nil, errors.New("预约编号无效")
+		}
+		path = hongguoReserveAddPath
+		payload = map[string]any{"item_id": id, "item_type": 3, "op_type": 1, "subscribe_source": 0}
+	}
+	result, _, err := engine.downloader.hongguoAccountCall(ctx, http.MethodPost, path, nil, nil, payload)
 	if err != nil {
 		return nil, err
 	}
@@ -888,6 +895,25 @@ func hongguoReservationDramas(result map[string]any) []nativeDrama {
 }
 
 func hongguoReservationDrama(item map[string]any) (nativeDrama, bool) {
+	drama, ok := hongguoReservationEntryDrama(item)
+	if !ok {
+		return nativeDrama{}, false
+	}
+	online := mapString(item, "is_online") != "false"
+	if online {
+		if strings.TrimSpace(drama.ReleaseStatus) == "" || drama.ReleaseStatus == "unknown" {
+			drama.ReleaseStatus = "released"
+		}
+	} else {
+		drama.ReleaseStatus = "upcoming"
+		if text := strings.TrimSpace(mapString(item, "expected_rec_text")); text != "" {
+			drama.OnlineDate = text
+		}
+	}
+	return drama, true
+}
+
+func hongguoReservationEntryDrama(item map[string]any) (nativeDrama, bool) {
 	if item == nil {
 		return nativeDrama{}, false
 	}

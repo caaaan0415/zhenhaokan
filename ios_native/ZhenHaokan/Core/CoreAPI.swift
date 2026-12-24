@@ -213,7 +213,7 @@ final class CoreAPI: @unchecked Sendable {
             "durationMs": .int(durationMs),
             "session": .string(read.session),
             "sequence": .int(read.sequence),
-        ], timeout: 15)
+        ], timeout: 25)
         guard data["episodeId"]?.string == plan.danmakuId,
               data["startMs"]?.int == startMs,
               let next = data["nextMs"]?.int,

@@ -113,12 +113,21 @@ struct Drama: Codable, Hashable, Identifiable, Sendable {
         switch releaseStatus {
         case "finished", "completed": return "已完结"
         case "ongoing": return "连载中"
+        case "upcoming": return "待上线"
+        case "released": return "已上线"
         default: return "状态未知"
         }
     }
 
     var episodeLabel: String {
         episodes > 0 ? "共 \(episodes) 集" : "集数未知"
+    }
+
+    var canChase: Bool {
+        switch releaseStatus {
+        case "finished", "completed", "upcoming": return false
+        default: return true
+        }
     }
 
     func merged(with fresh: Drama) -> Drama {

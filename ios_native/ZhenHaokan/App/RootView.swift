@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -19,7 +20,34 @@ struct RootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AppBackground())
         .overlay { if let busy = app.busy { BusyOverlay(title: busy) } }
-        .overlay(alignment: .top) { ToastLayer() }
+        .overlay(alignment: .top) {
+            VStack(spacing: 0) {
+                if case AppModel.Phase.ready = app.phase, let alert = app.reservations.pendingAlert {
+                    ReservationBanner(drama: alert, play: {
+                        app.reservations.dismissAlert()
+                        app.play(alert)
+                    }, dismiss: {
+                        app.reservations.dismissAlert()
+                    })
+                }
+                if case AppModel.Phase.ready = app.phase, let update = app.chase.pendingUpdate {
+                    ChaseBanner(update: update, play: {
+                        app.chase.dismissUpdate()
+                        app.play(update.drama)
+                    }, dismiss: {
+                        app.chase.dismissUpdate()
+                    })
+                }
+                ToastLayer()
+            }
+            .animation(Motion.soft, value: "\(app.reservations.pendingAlert?.id ?? "")|\(app.chase.pendingUpdate?.id ?? "")")
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                Task { await app.reservations.check(app: app) }
+                Task { await app.chase.check(app: app) }
+            }
+        }
         .animation(Motion.quick, value: app.phase.key)
         .environment(\.appGlassEnabled, app.settings.glass)
     }

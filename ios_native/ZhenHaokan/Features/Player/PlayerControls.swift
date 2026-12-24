@@ -56,10 +56,13 @@ struct TransportControls: View {
     let onForward10: () -> Void
     let onToggle: () -> Void
     var showsEpisodeSkip: Bool = true
+    var showsSkipTen: Bool = true
 
     var body: some View {
         HStack(spacing: showsEpisodeSkip ? 26 : 42) {
-            transportButton("gobackward.10", size: 22, action: onBack10)
+            if showsSkipTen {
+                transportButton("gobackward.10", size: 22, action: onBack10)
+            }
             if showsEpisodeSkip {
                 transportButton("backward.end.fill", size: 22, enabled: canPrevious, action: onPrevious)
             }
@@ -76,7 +79,9 @@ struct TransportControls: View {
             if showsEpisodeSkip {
                 transportButton("forward.end.fill", size: 22, enabled: canNext, action: onNext)
             }
-            transportButton("goforward.10", size: 22, action: onForward10)
+            if showsSkipTen {
+                transportButton("goforward.10", size: 22, action: onForward10)
+            }
         }
         .frame(maxWidth: .infinity)
     }

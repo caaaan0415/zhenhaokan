@@ -41,7 +41,7 @@ enum SourceGroup: String, CaseIterable, Identifiable, Hashable {
     var sourceIDs: [String] {
         switch self {
         case .hongguo: return ["hongguo"]
-        case .huangguo: return ["huangguo-video", "huangguoai", "cloudfront"]
+        case .huangguo: return ["huangguoai", "cloudfront"]
         case .dsd: return ["dsd"]
         case .huangju: return ["huangju"]
         }
@@ -65,7 +65,6 @@ enum SourceGroup: String, CaseIterable, Identifiable, Hashable {
 
 enum SourceChannel: String, CaseIterable, Identifiable, Hashable {
     case hongguo
-    case huangguoVideo
     case huangguoAI
     case huangguoLegacy
     case dsd
@@ -84,7 +83,6 @@ enum SourceChannel: String, CaseIterable, Identifiable, Hashable {
     var sourceID: String {
         switch self {
         case .hongguo: return "hongguo"
-        case .huangguoVideo: return "huangguo-video"
         case .huangguoAI: return "huangguoai"
         case .huangguoLegacy: return "cloudfront"
         case .dsd: return "dsd"
@@ -105,7 +103,6 @@ enum SourceChannel: String, CaseIterable, Identifiable, Hashable {
     var title: String {
         switch self {
         case .hongguo: return "红果"
-        case .huangguoVideo: return "黄果 · 视频"
         case .huangguoAI: return "黄果 · AI"
         case .huangguoLegacy: return "黄果 · 旧版"
         case .dsd: return "帝果"
@@ -124,7 +121,6 @@ enum SourceChannel: String, CaseIterable, Identifiable, Hashable {
     var shortTitle: String {
         switch self {
         case .hongguo: return "红果"
-        case .huangguoVideo: return "黄果视频"
         case .huangguoAI: return "黄果 AI"
         case .huangguoLegacy: return "黄果旧版"
         case .dsd: return "帝果"
@@ -143,7 +139,6 @@ enum SourceChannel: String, CaseIterable, Identifiable, Hashable {
     var caption: String {
         switch self {
         case .hongguo: return "短剧 · 漫剧 · AI 剧"
-        case .huangguoVideo: return "视频剧集"
         case .huangguoAI: return "AI 短剧"
         case .huangguoLegacy: return "旧版剧库"
         case .dsd: return "分类视频"

@@ -361,7 +361,7 @@ func nativeDispatch(input nativeInput) (any, error) {
 	if input.Action == "moveDownloads" {
 		duration = 10 * time.Minute
 	} else if input.Action == "danmaku" {
-		duration = 10 * time.Second
+		duration = 20 * time.Second
 	} else if input.Action == "preload" {
 		duration = 15 * time.Second
 	}

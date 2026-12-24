@@ -14,7 +14,7 @@ struct ChannelSwitcher: View {
                     }
                 }
                 Section("黄果") {
-                    ForEach([SourceChannel.huangguoVideo, .huangguoAI, .huangguoLegacy]) { channel in
+                    ForEach([SourceChannel.huangguoAI, .huangguoLegacy]) { channel in
                         Button {
                             app.setChannel(channel)
                         } label: {

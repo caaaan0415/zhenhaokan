@@ -18,7 +18,6 @@ struct MainTabs: View {
     var body: some View {
         @Bindable var app = app
         tabs
-            .background(unlockBridge)
             .modifier(PlayerPresentations(app: app))
             #if os(macOS)
             .background {
@@ -56,7 +55,7 @@ struct MainTabs: View {
                     _ = app.unlockChannels(value)
                 }
             } message: {
-                Text("输入密码后，本次打开可以切换其他频道。")
+                Text("输入密码后，本次打开可以切换其他频道，其他片源的历史和收藏也会显示。")
             }
     }
 
@@ -87,19 +86,6 @@ struct MainTabs: View {
         }
         #else
         content()
-        #endif
-    }
-
-    @ViewBuilder
-    private var unlockBridge: some View {
-        #if os(iOS)
-        TabBarLongPressBridge {
-            guard !app.channelsUnlocked else { return }
-            app.showChannelPassword = true
-        }
-        .allowsHitTesting(false)
-        #else
-        Color.clear
         #endif
     }
 
@@ -230,6 +216,7 @@ private enum MacTabSidebar {
     private static var savedCollapsed: Bool?
     private static var savedWidth: CGFloat = 216
     private static var userOpened = false
+    private static var lastAppliedCollapsed: Bool?
     private static var toggleMonitor: Any?
     private static var playing = false
     private static var adjusting = false
@@ -256,7 +243,13 @@ private enum MacTabSidebar {
 
     static func noteResize() {
         guard playing, !adjusting else { return }
-        apply(playing: true, window: host?.window ?? NSApp.keyWindow)
+        let window = host?.window ?? NSApp.keyWindow
+        if let window, let current = collapsedState(in: window), current != lastAppliedCollapsed {
+            userOpened = true
+            lastAppliedCollapsed = current
+            return
+        }
+        apply(playing: true, window: window)
     }
 
     static func apply(playing: Bool, window: NSWindow?) {
@@ -278,6 +271,7 @@ private enum MacTabSidebar {
                 savedCollapsed = nil
             }
         }
+        lastAppliedCollapsed = collapsedState(in: window)
     }
 
     private static func installToggleMonitor() {

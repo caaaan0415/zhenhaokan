@@ -112,7 +112,7 @@ func canonicalProviderSource(source string) string {
 		return sourceHuangju
 	case "dsd", "dsd.com.se", "www.dsd.com.se":
 		return sourceDSD
-	case "cloudfront":
+	case "cloudfront", "huangguo-old":
 		return sourceCloudFront
 	}
 	if canonical, found := duanjuSourceAliases[key]; found {

@@ -32,8 +32,55 @@ struct SeasonStrip: View {
     }
 }
 
+struct ChaseToggleButton: View {
+    @Bindable var model: PlayerModel
+    var compact = false
+
+    private var chasing: Bool {
+        _ = model.app.libraryRevision
+        return model.app.library.isChasing(dramaID: model.drama.id)
+    }
+
+    var body: some View {
+        if model.drama.canChase {
+            Button {
+                let drama = model.drama
+                let added = model.app.library.toggleChase(
+                    drama,
+                    episodes: model.detail?.episodes.count ?? drama.episodes
+                )
+                model.app.touchLibrary()
+                model.app.toast.show(added ? "已追更，新集数会出现在 我的 › 追更" : "已取消追更", style: .success)
+                Task {
+                    if drama.source == "hongguo", model.app.account.loggedIn {
+                        try? await model.app.api.hongguoCommand(
+                            kind: "favorites",
+                            command: added ? "add" : "remove",
+                            drama: drama
+                        )
+                    }
+                    await model.app.syncChaseShelf()
+                }
+            } label: {
+                Image(systemName: chasing ? "bell.badge.fill" : "bell.badge")
+                    .font(.system(size: compact ? 15 : 16, weight: .semibold))
+                    .foregroundStyle(chasing ? Palette.amber : Palette.textPrimary)
+                    .frame(width: compact ? 32 : 36, height: compact ? 32 : 36)
+                    .background {
+                        if compact {
+                            Circle().fill(Color.white.opacity(0.08))
+                        }
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(chasing ? "取消追更" : "追更")
+        }
+    }
+}
+
 struct EpisodeSheet: View {
     @Bindable var model: PlayerModel
+    var onDetail: (() -> Void)? = nil
     @State private var descending = false
 
     private var sorted: [Episode] {
@@ -52,18 +99,35 @@ struct EpisodeSheet: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
                 Spacer()
-                if model.drama.source == "hongguo" {
-                    Button {
-                        Task { await model.toggleFavorite() }
-                    } label: {
-                        Image(systemName: model.favorited ? "bookmark.fill" : "bookmark")
+                Button {
+                    Task { await model.toggleFavorite() }
+                } label: {
+                    Image(systemName: model.favorited ? "bookmark.fill" : "bookmark")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(model.favorited ? Palette.amber : Palette.textPrimary)
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .disabled(model.favoriteBusy)
+                .accessibilityLabel(model.favorited ? "取消收藏" : "收藏")
+                ChaseToggleButton(model: model)
+                if let onDetail {
+                    Button(action: onDetail) {
+                        Image(systemName: "info.circle")
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(model.favorited ? Palette.amber : Palette.textPrimary)
+                            .foregroundStyle(Palette.textPrimary)
                             .frame(width: 36, height: 36)
                     }
                     .buttonStyle(.plain)
-                    .disabled(model.favoriteBusy)
-                    .accessibilityLabel(model.favorited ? "取消收藏" : "收藏")
+                    .accessibilityLabel("剧集详情")
+                    Button(action: { model.downloadCurrent() }) {
+                        Image(systemName: "arrow.down.circle")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Palette.textPrimary)
+                            .frame(width: 36, height: 36)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("下载本集")
                 }
                 Button("定位当前") {
                     // ScrollViewReader 会在本轮布局后自动定位。

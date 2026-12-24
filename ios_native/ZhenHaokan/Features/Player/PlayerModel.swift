@@ -44,6 +44,7 @@ final class PlayerModel {
     var position: Double = 0
     var duration: Double = 0
     var rate: Double = 1
+    private var longPressSpeedBackup: Double?
     var quality: Int
     var qualities: [Int] = []
     var autoNext: Bool
@@ -53,6 +54,11 @@ final class PlayerModel {
     var seasons: [SeasonEntry] = []
     var favorited = false
     var favoriteBusy = false
+    var reserveBusy = false
+    var successorBusy = false
+    var successorCountdown: Int? = nil
+    private var countdownTask: Task<Void, Never>?
+    private var successorPending = false
     var showEpisodes = false
     var showSources = false
     var showPicture = false
@@ -82,6 +88,7 @@ final class PlayerModel {
     private var danmakuPages: [Int: DanmakuPage] = [:]
     private var danmakuTask: Task<Void, Never>?
     private var danmakuLastLoad = Date.distantPast
+    private var danmakuFailureReported = false
     private var lastPersist = Date.distantPast
     private var lastCloudReport = Date.distantPast
     private var closed = false
@@ -128,6 +135,7 @@ final class PlayerModel {
         self.quality = app.settings.quality
         self.autoNext = app.settings.autoNext
         self.danmakuOn = app.settings.danmaku
+        self.favorited = app.library.isFavorited(dramaID: session.drama.id) || app.cloudFavoriteIDs.contains(session.drama.id)
         player.preventsDisplaySleepDuringVideoPlayback = true
     }
 
@@ -147,6 +155,16 @@ final class PlayerModel {
         return seasons.first { $0.playable && $0.unit == current.unit && $0.number == current.number + 1 }
     }
 
+    var upcomingSeason: SeasonEntry? {
+        guard let current = currentSeason else { return nil }
+        return seasons.first { $0.unit == current.unit && $0.number == current.number + 1 && !$0.playable }
+    }
+
+    var reservedUpcoming: Bool {
+        guard let season = upcomingSeason else { return false }
+        return app.reservations.isReserved(season.drama.sourceId)
+    }
+
     var previousSeason: SeasonEntry? {
         guard let current = currentSeason else { return nil }
         return seasons.first { $0.playable && $0.unit == current.unit && $0.number == current.number - 1 }
@@ -154,6 +172,7 @@ final class PlayerModel {
 
     var canGoNext: Bool {
         if episodeNumber < episodes.count { return true }
+        if successorCountdown != nil || successorBusy { return false }
         if seasonsLoadedFor == drama.id { return nextSeason != nil }
         return drama.source == "hongguo"
     }
@@ -189,7 +208,15 @@ final class PlayerModel {
         #if os(iOS)
         configureRemoteCommands()
         #endif
+        let favoriteSync = drama.source == "hongguo" && app.account.loggedIn
+            ? Task { await app.ensureCloudFavorites() }
+            : nil
         await loadEpisode(episodeNumber, position: startPosition)
+        if let favoriteSync {
+            _ = await favoriteSync.value
+            guard !closed else { return }
+            favorited = app.library.isFavorited(dramaID: drama.id) || app.cloudFavoriteIDs.contains(drama.id)
+        }
     }
 
     private var inBackground: Bool {
@@ -223,6 +250,10 @@ final class PlayerModel {
         case .active:
             backgrounded = false
             configureAudio()
+            if successorPending, state == .ended {
+                successorPending = false
+                beginSuccessorCountdown()
+            }
             if resumeOnForeground, state != .failed, state != .ended, state != .loading, player.rate == 0 {
                 startPlayback()
             }
@@ -390,6 +421,7 @@ final class PlayerModel {
     func loadEpisode(_ number: Int, position: Double, autoplay: Bool = true, qualityOverride: Int? = nil) async {
         guard !closed else { return }
         generation += 1
+        cancelSuccessorCountdown()
         loadWatchdog?.cancel()
         retryTask?.cancel()
         retryTask = nil
@@ -690,7 +722,10 @@ final class PlayerModel {
         guard !closed else { return }
         guard retryTask == nil, state != .failed else { return }
         loadWatchdog?.cancel()
-        PlayerDiagnostics.log("playback failure episode=\(episodeNumber) background=\(inBackground) wants=\(wantsPlayback) attempts=\(fallbackAttempts)")
+        let itemDetail = player.currentItem.map { item in
+            "status=\(item.status.rawValue) err=\(item.error?.localizedDescription ?? "nil") dur=\(item.duration.seconds)"
+        } ?? "noitem"
+        PlayerDiagnostics.log("playback failure episode=\(episodeNumber) background=\(inBackground) wants=\(wantsPlayback) attempts=\(fallbackAttempts) item=\(itemDetail)")
         wantsPlayback = false
         player.pause()
         AppLog.player.debug("播放中断，尝试备用线路")
@@ -810,19 +845,94 @@ final class PlayerModel {
         wantsPlayback = false
         state = .ended
         controlsVisible = true
+        if drama.source == "hongguo" {
+            Task { await loadSeasonsIfNeeded() }
+        }
     }
 
     private func continueAcrossSeason(manual: Bool = false) async {
         await loadSeasonsIfNeeded()
-        guard !closed, manual || autoNext, let season = nextSeason else {
-            if !manual {
-                wantsPlayback = false
-                state = .ended
-                controlsVisible = true
+        guard !closed, let season = nextSeason, manual || autoNext else {
+            if !manual, !closed {
+                if autoNext {
+                    beginSuccessorCountdown()
+                } else {
+                    wantsPlayback = false
+                    state = .ended
+                    controlsVisible = true
+                }
             }
             return
         }
         await switchToSeason(season, episode: 1)
+    }
+
+    func cancelSuccessorCountdown() {
+        countdownTask?.cancel()
+        countdownTask = nil
+        successorCountdown = nil
+        successorPending = false
+    }
+
+    private func beginSuccessorCountdown() {
+        guard !closed else { return }
+        cancelSuccessorCountdown()
+        wantsPlayback = false
+        state = .ended
+        controlsVisible = true
+        if inBackground {
+            successorPending = true
+            return
+        }
+        successorCountdown = 3
+        countdownTask = Task { @MainActor in
+            for remaining in stride(from: 3, through: 1, by: -1) {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, !closed, successorCountdown == remaining else { return }
+                successorCountdown = remaining - 1
+            }
+            guard !Task.isCancelled, !closed else { return }
+            successorCountdown = nil
+            playRandomSuccessor()
+        }
+    }
+
+    func playRandomSuccessor() {
+        guard !closed, !successorBusy else { return }
+        cancelSuccessorCountdown()
+        successorBusy = true
+        Task {
+            defer { successorBusy = false }
+            var excluded = Set(app.library.history.map(\.drama.id))
+            excluded.insert(drama.id)
+            var pool: [Drama] = []
+            if drama.source == "hongguo" {
+                if let page = try? await app.api.recommendations(genre: "recommend") {
+                    pool = page.items
+                }
+            } else if let cached = app.cachedHuangguo[drama.source] {
+                pool = cached
+            } else if let page = try? await app.api.catalog(source: drama.source) {
+                pool = page.items
+            }
+            pool = pool.filter { !$0.id.isEmpty && !excluded.contains($0.id) }
+            guard !closed else { return }
+            guard let pick = pool.randomElement() else {
+                wantsPlayback = false
+                state = .ended
+                controlsVisible = true
+                return
+            }
+            app.toast.show("换一部《\(pick.title)》", style: .info)
+            drama = pick
+            detail = nil
+            episodes = []
+            seasons = []
+            seasonsLoadedFor = ""
+            seasonsFetchID = ""
+            favorited = app.library.isFavorited(dramaID: pick.id) || app.cloudFavoriteIDs.contains(pick.id)
+            await loadEpisode(1, position: 0)
+        }
     }
 
     private func retreatAcrossSeason() async {
@@ -1108,6 +1218,20 @@ final class PlayerModel {
         }
     }
 
+    var longPressSpeedActive: Bool { longPressSpeedBackup != nil }
+
+    func beginLongPressSpeed() {
+        guard longPressSpeedBackup == nil else { return }
+        longPressSpeedBackup = rate
+        setRate(3)
+    }
+
+    func endLongPressSpeed() {
+        guard let backup = longPressSpeedBackup else { return }
+        longPressSpeedBackup = nil
+        setRate(backup)
+    }
+
     func setQuality(_ value: Int) {
         guard value != quality else { return }
         let paused = !wantsPlayback && state != .playing
@@ -1119,6 +1243,23 @@ final class PlayerModel {
 
     func setAspect(_ value: VideoAspect) {
         aspect = value
+    }
+
+    var scrubHudVisible = false
+    private var scrubBase: Double?
+
+    func scrubMoved(_ translationWidth: CGFloat, width: CGFloat) {
+        let base = scrubBase ?? position
+        scrubBase = base
+        guard duration > 0 else { return }
+        let next = min(max(base + Double(translationWidth / max(width, 1)) * duration, 0), duration)
+        if abs(next - position) > 0.01 { seek(to: next) }
+        scrubHudVisible = true
+    }
+
+    func scrubEnded() {
+        scrubBase = nil
+        scrubHudVisible = false
     }
 
     func volumeDragMoved(_ translationY: CGFloat, height: CGFloat) {
@@ -1302,7 +1443,7 @@ final class PlayerModel {
         detail = nil
         episodes = []
         drama = entry.drama
-        favorited = false
+        favorited = app.library.isFavorited(dramaID: entry.drama.id) || app.cloudFavoriteIDs.contains(entry.drama.id)
         if seasons.contains(where: { $0.drama.id == entry.drama.id }) {
             seasonsLoadedFor = entry.drama.id
         }
@@ -1334,7 +1475,7 @@ final class PlayerModel {
             seasons = []
             seasonsLoadedFor = ""
             seasonsFetchID = ""
-            favorited = false
+            favorited = app.library.isFavorited(dramaID: match.id) || app.cloudFavoriteIDs.contains(match.id)
             app.toast.show("已切换到\(group.title)", style: .success)
             await loadEpisode(number, position: resume)
         } catch {
@@ -1342,10 +1483,38 @@ final class PlayerModel {
         }
     }
 
+    func toggleReserve() {
+        guard let season = upcomingSeason, !reserveBusy else { return }
+        guard app.requireLogin() else { return }
+        let removing = app.reservations.isReserved(season.drama.sourceId)
+        reserveBusy = true
+        Task {
+            defer { reserveBusy = false }
+            do {
+                try await app.api.hongguoCommand(
+                    kind: "reservations",
+                    command: removing ? "remove" : "add",
+                    drama: season.drama
+                )
+                if removing { app.reservations.markUnreserved(season.drama.sourceId) }
+                else { app.reservations.markReserved(season.drama.sourceId) }
+                app.toast.show(
+                    removing ? "已取消预约" : "已预约，\(season.drama.title)\(season.label)上线后提醒你",
+                    style: .success
+                )
+            } catch {
+                app.toast.show(error.localizedDescription, style: .error)
+            }
+        }
+    }
+
     func toggleFavorite() async {
         guard !favoriteBusy else { return }
         guard drama.source == "hongguo" else {
-            app.toast.show("当前片源不支持收藏", style: .info)
+            let added = app.library.toggleFavorite(drama)
+            favorited = added
+            app.touchLibrary()
+            app.toast.show(added ? "已收藏" : "已取消", style: .success)
             return
         }
         guard app.requireLogin() else { return }
@@ -1355,7 +1524,9 @@ final class PlayerModel {
         do {
             try await app.api.hongguoCommand(kind: "favorites", command: adding ? "add" : "remove", drama: drama)
             favorited = adding
+            if adding { app.cloudFavoriteIDs.insert(drama.id) } else { app.cloudFavoriteIDs.remove(drama.id) }
             app.toast.show(adding ? "已收藏" : "已取消", style: .success)
+            Task { await app.syncChaseShelf() }
         } catch {
             app.toast.show(error.localizedDescription, style: .error)
         }
@@ -1370,6 +1541,7 @@ final class PlayerModel {
         app.settings.danmaku = danmakuOn
         if danmakuOn {
             danmakuLastLoad = .distantPast
+            danmakuFailureReported = false
             maybeLoadDanmaku()
         } else {
             cancelDanmaku()
@@ -1403,6 +1575,7 @@ final class PlayerModel {
         }
         guard !closed else { return }
         closed = true
+        cancelSuccessorCountdown()
         #if os(iOS)
         UIApplication.shared.isIdleTimerDisabled = false
         #endif
@@ -1476,6 +1649,7 @@ final class PlayerModel {
         danmakuPages.removeAll()
         danmakuItems.removeAll()
         danmakuLastLoad = .distantPast
+        danmakuFailureReported = false
     }
 
     private var danmakuLogTick = 0
@@ -1497,9 +1671,11 @@ final class PlayerModel {
         }
     }
 
+    // 一集只弹一次弹幕失败：失败后每 2 秒静默重试，重试成功不再打扰用户。
     private func reportDanmakuFailure(_ error: Error) {
         guard danmakuOn, !closed else { return }
-        if danmakuItems.isEmpty, let plan, !plan.danmakuId.isEmpty {
+        if danmakuItems.isEmpty, let plan, !plan.danmakuId.isEmpty, !danmakuFailureReported {
+            danmakuFailureReported = true
             app.toast.show("弹幕加载失败：\(error.localizedDescription)", style: .error)
         }
     }
@@ -1512,7 +1688,9 @@ final class PlayerModel {
         do {
             let page = try await app.api.danmaku(plan: plan, startMs: window, durationMs: durationMs)
             guard !closed, !Task.isCancelled, danmakuOn, plan.session == self.plan?.session else { return }
+            danmakuFailureReported = false
             danmakuPages[window] = page
+            PlayerDiagnostics.log("danmaku loaded window=\(window) items=\(page.items.count) nextMs=\(page.nextMs) position=\(Int(position))")
             let cutoff = position * 1000 - 12_000
             danmakuItems.removeAll { Double($0.timeMs) < cutoff }
             danmakuItems.append(contentsOf: page.items)

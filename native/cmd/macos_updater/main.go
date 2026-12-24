@@ -30,9 +30,16 @@ func run(pid int, dmg string, target string) error {
 	defer record.Close()
 	logger := log.New(record, "", log.LstdFlags)
 	logger.Printf("pid=%d dmg=%s target=%s", pid, dmg, target)
-	if err := waitExit(pid, 2*time.Minute); err != nil {
+	markReady()
+	if err := waitExit(pid, 10*time.Second); err != nil {
 		logger.Print(err)
-		return err
+		// 应用迟迟不退：请它退出再等一会，还不行就强制退出继续替换。
+		_ = syscall.Kill(pid, syscall.SIGTERM)
+		if err := waitExit(pid, 10*time.Second); err != nil {
+			logger.Print("SIGTERM 超时，强制退出")
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			_ = waitExit(pid, 5*time.Second)
+		}
 	}
 	time.Sleep(500 * time.Millisecond)
 	if !validTarget(target) {
@@ -62,14 +69,29 @@ func run(pid int, dmg string, target string) error {
 		return err
 	}
 	_ = exec.Command("/usr/bin/xattr", "-cr", target).Run()
-	if err := exec.Command("/usr/bin/open", target).Run(); err != nil {
+	sourceVersion := bundleVersion(source)
+	targetVersion := bundleVersion(target)
+	if err := exec.Command("/usr/bin/open", "-n", target).Run(); err != nil {
 		logger.Print(err)
 		return err
 	}
 	_ = os.RemoveAll(target + ".previous")
 	_ = os.Remove(dmg)
-	logger.Print("opened")
+	logger.Print("opened source=" + sourceVersion + " target=" + targetVersion)
 	return nil
+}
+
+// 应用要等这个文件出现再退出，否则刚拉起的助手会被它一起带走。
+func markReady() {
+	_ = os.WriteFile("/tmp/zhenhaokan-updater.ready", []byte(time.Now().Format(time.RFC3339Nano)), 0o644)
+}
+
+func bundleVersion(app string) string {
+	out, err := exec.Command("/usr/bin/defaults", "read", filepath.Join(app, "Contents/Info.plist"), "CFBundleVersion").Output()
+	if err != nil {
+		return "?"
+	}
+	return strings.TrimSpace(string(out))
 }
 
 func openLog() io.WriteCloser {

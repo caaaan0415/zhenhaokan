@@ -63,7 +63,6 @@ private struct PlayerContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var hideTask: Task<Void, Never>?
     @State private var showDetail = false
-    @State private var episodesOpen = true
     @State private var livePictureAdjustments = PictureAdjustments()
 
     private var isRegular: Bool { horizontalSize == .regular && verticalSize == .regular }
@@ -113,7 +112,7 @@ private struct PlayerContentView: View {
         }
         #endif
         .sheet(isPresented: $model.showEpisodes) {
-            EpisodeSheet(model: model)
+            EpisodeSheet(model: model, onDetail: { showDetail = true })
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
             .presentationBackground(.regularMaterial)
@@ -133,6 +132,9 @@ private struct PlayerContentView: View {
         .onAppear {
             scheduleHide()
             applyStatusBar(model.isFullscreen)
+            #if os(macOS)
+            MacPlaybackChrome.sync(videoFullscreen: model.isFullscreen)
+            #endif
         }
         #if os(macOS)
         .background {
@@ -224,7 +226,7 @@ private struct PlayerContentView: View {
             topBar
             videoPane(fill: false)
                 .overlay { danmakuLayer(topInset: 10, bottomInset: 10) }
-            controlsPanel
+            controlsPanel()
                 .padding(.top, 22)
             Spacer(minLength: 0)
         }
@@ -291,7 +293,7 @@ private struct PlayerContentView: View {
                     if model.controlsVisible { topBar.transition(.opacity) }
                     Spacer()
                     if model.controlsVisible {
-                        controlsPanel
+                        controlsPanel()
                             .padding(.bottom, 10)
                             .transition(.opacity)
                     }
@@ -322,12 +324,17 @@ private struct PlayerContentView: View {
                 )
                 .allowsHitTesting(false)
                 if !model.showPicture {
-                    VStack(spacing: 0) {
-                        topBar
-                        Spacer()
-                        if model.controlsVisible {
-                            controlsPanel.padding(.bottom, 12).transition(.opacity)
+                    GeometryReader { proxy in
+                        VStack(spacing: 0) {
+                            topBar
+                            if model.controlsVisible {
+                                controlsPanel(compactTransport: proxy.size.width < 380)
+                                    .padding(.bottom, 12)
+                                    .transition(.opacity)
+                                    .frame(maxHeight: .infinity, alignment: .bottom)
+                            }
                         }
+                        .frame(maxHeight: .infinity, alignment: .top)
                     }
                 }
                 // 弹幕放最上层：控制条、渐变和画面调节条都不再压暗白字。
@@ -339,58 +346,8 @@ private struct PlayerContentView: View {
             if model.app.fold.gapWidth > 0, model.app.fold.splitsVertically {
                 Color.black.frame(width: model.app.fold.gapWidth)
             }
-            if episodesOpen {
-                sidePanel
-                    .frame(width: 330)
-                    .background(Palette.background)
-            } else {
-                episodeRail
-            }
         }
         .ignoresSafeArea(edges: .horizontal)
-    }
-
-    private var episodeRail: some View {
-        VStack(spacing: 14) {
-            Button {
-                withAnimation(Motion.soft) { episodesOpen = true }
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Palette.textPrimary)
-                    .frame(width: 32, height: 32)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("展开选集")
-            Text("选集")
-                .font(Typography.badge)
-                .foregroundStyle(Palette.textSecondary)
-            if model.drama.source == "hongguo" {
-                favoriteButton
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.top, 16)
-        .frame(width: 52)
-        .frame(maxHeight: .infinity)
-        .background(Palette.background)
-    }
-
-    private var favoriteButton: some View {
-        Button {
-            Task { await model.toggleFavorite() }
-        } label: {
-            Image(systemName: model.favorited ? "bookmark.fill" : "bookmark")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(model.favorited ? Palette.amber : Palette.textPrimary)
-                .frame(width: 32, height: 32)
-                .background(Circle().fill(Color.white.opacity(0.08)))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .disabled(model.favoriteBusy)
-        .accessibilityLabel(model.favorited ? "取消收藏" : "收藏")
     }
 
     private func backAction() {
@@ -423,60 +380,9 @@ private struct PlayerContentView: View {
                     .foregroundStyle(Palette.textSecondary)
             }
             Spacer(minLength: 4)
-            AirPlayButton()
-                .frame(width: 40, height: 44)
-            if pip.isPossible {
-                pipToggleButton
-            }
-            overflowMenu
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
-    }
-
-    private var pipToggleButton: some View {
-        Button {
-            PlayerDiagnostics.log("pip button tap active=\(pip.isActive)")
-            if !pip.toggle() {
-                model.app.toast.show(pip.failureMessage.isEmpty ? "画中画暂不可用" : pip.failureMessage, style: .info)
-            }
-        } label: {
-            Image(systemName: pip.isActive ? "pip.exit" : "pip.enter")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Palette.textPrimary)
-                .frame(width: 40, height: 44)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("画中画")
-    }
-
-    private var overflowMenu: some View {
-        Menu {
-            Button("剧集详情", systemImage: "info.circle") { showDetail = true }
-            Button("下载本集", systemImage: "arrow.down.circle") { model.downloadCurrent() }
-            Toggle("自动下一集", isOn: Binding(
-                get: { model.autoNext },
-                set: {
-                    model.autoNext = $0
-                    model.app.settings.autoNext = $0
-                }
-            ))
-            Button("画面设置", systemImage: "slider.horizontal.3") {
-                livePictureAdjustments = model.pictureAdjustments
-                withAnimation(Motion.quick) { model.showPicture = true }
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(Palette.textPrimary)
-                .frame(width: 40, height: 44)
-        }
-        .menuIndicator(.hidden)
-        #if os(macOS)
-        .menuStyle(.borderlessButton)
-        .buttonStyle(.plain)
-        #endif
-        .accessibilityLabel("更多")
     }
 
     private func videoPane(fill: Bool) -> some View {
@@ -519,6 +425,28 @@ private struct PlayerContentView: View {
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .allowsHitTesting(false)
                 .transition(.opacity)
+            }
+            if model.scrubHudVisible {
+                Text(PlayerScrubber.timeLabel(model.position))
+                    .font(.system(.headline, weight: .bold).monospacedDigit())
+                    .foregroundStyle(Palette.textPrimary)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+            if model.longPressSpeedActive {
+                Text("3.0x")
+                    .font(.system(.headline, weight: .bold).monospacedDigit())
+                    .foregroundStyle(Palette.amber)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 64)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
             }
             if model.showPicture {
                 PictureOverlay(
@@ -584,6 +512,23 @@ private struct PlayerContentView: View {
                             model.volumeDragEnded()
                         }
                 )
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 12)
+                        .onChanged { value in
+                            model.scrubMoved(value.translation.width, width: proxy.size.width)
+                        }
+                        .onEnded { _ in
+                            model.scrubEnded()
+                        }
+                )
+                .onLongPressGesture(minimumDuration: 0.4, maximumDistance: 32) {
+                } onPressingChanged: { pressing in
+                    if pressing {
+                        model.beginLongPressSpeed()
+                    } else {
+                        model.endLongPressSpeed()
+                    }
+                }
                 #endif
         }
     }
@@ -616,15 +561,40 @@ private struct PlayerContentView: View {
             Text("已播完")
                 .font(.system(.headline, weight: .bold))
                 .foregroundStyle(Palette.textPrimary)
+            if let countdown = model.successorCountdown {
+                Text("\(countdown) 秒后换一部新剧")
+                    .font(Typography.caption)
+                    .foregroundStyle(Palette.textSecondary)
+            }
             HStack(spacing: 10) {
                 GlassCapsuleButton(title: "重播", systemImage: "arrow.counterclockwise") {
+                    model.cancelSuccessorCountdown()
                     model.seek(to: 0)
                     model.playIfPaused()
+                }
+                if model.upcomingSeason != nil {
+                    GlassCapsuleButton(
+                        title: model.reservedUpcoming ? "已预约" : "预约",
+                        systemImage: model.reservedUpcoming ? "bell.badge.fill" : "bell.badge"
+                    ) {
+                        model.toggleReserve()
+                    }
+                    .disabled(model.reserveBusy)
                 }
                 if model.canGoNext {
                     GlassCapsuleButton(title: "下一集", systemImage: "forward.end.fill", prominent: true) {
                         model.next()
                     }
+                } else {
+                    GlassCapsuleButton(
+                        title: model.successorCountdown != nil ? "即将播放推荐" : "换一部",
+                        systemImage: "shuffle",
+                        prominent: true
+                    ) {
+                        model.cancelSuccessorCountdown()
+                        model.playRandomSuccessor()
+                    }
+                    .disabled(model.successorBusy)
                 }
             }
         }
@@ -632,7 +602,7 @@ private struct PlayerContentView: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private var controlsPanel: some View {
+    private func controlsPanel(compactTransport: Bool = false) -> some View {
         VStack(spacing: 12) {
             TransportControls(
                 state: model.state,
@@ -642,7 +612,8 @@ private struct PlayerContentView: View {
                 onNext: { model.next() },
                 onBack10: { model.skip(-10) },
                 onForward10: { model.skip(10) },
-                onToggle: { model.togglePlayPause() }
+                onToggle: { model.togglePlayPause() },
+                showsSkipTen: !compactTransport
             )
             PlayerScrubber(position: model.position, duration: model.duration) { value in
                 model.seek(to: value)
@@ -675,10 +646,6 @@ private struct PlayerContentView: View {
                         .foregroundStyle(Palette.amber)
                 }
                 Spacer(minLength: 4)
-                if pip.isPossible {
-                    pipToggleButton
-                }
-                overflowMenu
             }
             .padding(.horizontal, Metrics.pagePadding)
             HStack(alignment: .center, spacing: 0) {
@@ -730,6 +697,9 @@ private struct PlayerContentView: View {
                     livePictureAdjustments = model.pictureAdjustments
                     withAnimation(Motion.quick) { model.showPicture = true }
                 }
+                PlayerPill(title: "片源", systemImage: "arrow.triangle.2.circlepath") {
+                    model.showSources = true
+                }
                 PlayerPill(title: "弹幕", systemImage: "text.bubble", selected: model.danmakuSupported) {
                     model.toggleDanmaku()
                 }
@@ -740,88 +710,6 @@ private struct PlayerContentView: View {
             }
         }
         .scrollIndicators(.hidden)
-    }
-
-    private var sidePanel: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Text("选集 · 共 \(model.episodes.count) 集")
-                    .font(.system(.subheadline, weight: .bold))
-                    .foregroundStyle(Palette.textPrimary)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                if model.drama.source == "hongguo" {
-                    favoriteButton
-                }
-                Button {
-                    withAnimation(Motion.soft) { episodesOpen = false }
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Palette.textPrimary)
-                        .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("收起选集")
-                Text("第\(model.episodeNumber)集")
-                    .font(Typography.badge)
-                    .foregroundStyle(Palette.amber)
-            }
-            if model.seasons.count >= 2 {
-                SeasonStrip(seasons: model.seasons, currentID: model.drama.id) { entry in
-                    model.openSeason(entry, episode: 1)
-                }
-            }
-            ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
-                    ForEach(model.episodes) { episode in
-                        Button {
-                            model.selectEpisode(episode.number)
-                        } label: {
-                            Text("\(episode.number)")
-                                .font(.system(.footnote, weight: .semibold))
-                                .foregroundStyle(episode.number == model.episodeNumber ? Palette.amber : Palette.textPrimary)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 38)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .fill(episode.number == model.episodeNumber ? Palette.amber.opacity(0.2) : Color.white.opacity(0.06))
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.bottom, 10)
-            }
-            .scrollIndicators(.hidden)
-            Divider().overlay(Palette.separator)
-            Text("片源")
-                .font(Typography.caption)
-                .foregroundStyle(Palette.textSecondary)
-            ForEach(SourceSwitcher.selections(for: model.drama, app: model.app)) { selection in
-                Button {
-                    Task { await model.switchSource(to: selection.group) }
-                } label: {
-                    HStack {
-                        Text(selection.group.title)
-                            .font(.system(.subheadline, weight: .medium))
-                            .foregroundStyle(selection.enabled ? Palette.textPrimary : Palette.textTertiary)
-                        Spacer()
-                        if selection.isCurrent {
-                            Image(systemName: "checkmark").foregroundStyle(Palette.amber)
-                        } else if !selection.enabled {
-                            Text("暂不可用").font(Typography.badge).foregroundStyle(Palette.textTertiary)
-                        }
-                    }
-                    .padding(.vertical, 6)
-                }
-                .buttonStyle(.plain)
-                .disabled(!selection.enabled)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(14)
     }
 
 
@@ -1178,4 +1066,3 @@ private struct MacPlaybackKeys: NSViewRepresentable {
     }
 }
 #endif
-

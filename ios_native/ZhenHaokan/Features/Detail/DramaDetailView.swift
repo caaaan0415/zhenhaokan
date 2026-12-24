@@ -87,17 +87,44 @@ struct DramaDetailView: View {
                     .font(Typography.caption)
                     .foregroundStyle(Palette.textSecondary)
                     .lineLimit(4)
-                GlassCapsuleButton(
-                    title: app.library.entry(for: drama.id).map { "继续观看 · 第\($0.episode)集" } ?? "开始观看",
-                    systemImage: "play.fill",
-                    prominent: true
-                ) {
-                    dismiss()
-                    app.play(drama)
+                HStack(spacing: 10) {
+                    GlassCapsuleButton(
+                        title: app.library.entry(for: drama.id).map { "继续观看 · 第\($0.episode)集" } ?? "开始观看",
+                        systemImage: "play.fill",
+                        prominent: true
+                    ) {
+                        dismiss()
+                        app.play(drama)
+                    }
+                    if drama.canChase {
+                        GlassCapsuleButton(
+                            title: chasing ? "已追更" : "追更",
+                            systemImage: chasing ? "bell.badge.fill" : "bell.badge"
+                        ) {
+                            let added = app.library.toggleChase(drama, episodes: detail?.episodes.count ?? drama.episodes)
+                            app.touchLibrary()
+                            app.toast.show(added ? "已追更，新集数会出现在 我的 › 追更" : "已取消追更", style: .success)
+                            Task {
+                                if drama.source == "hongguo", app.account.loggedIn {
+                                    try? await app.api.hongguoCommand(
+                                        kind: "favorites",
+                                        command: added ? "add" : "remove",
+                                        drama: drama
+                                    )
+                                }
+                                await app.syncChaseShelf()
+                            }
+                        }
+                    }
                 }
             }
             Spacer(minLength: 0)
         }
+    }
+
+    private var chasing: Bool {
+        _ = app.libraryRevision
+        return app.library.isChasing(dramaID: drama.id)
     }
 
     private var sourceRow: some View {

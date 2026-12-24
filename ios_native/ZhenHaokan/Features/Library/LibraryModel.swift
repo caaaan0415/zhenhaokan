@@ -6,6 +6,7 @@ final class LibraryModel {
     enum Segment: Int, CaseIterable {
         case history
         case favorites
+        case chasing
         case likes
         case reservations
 
@@ -13,6 +14,7 @@ final class LibraryModel {
             switch self {
             case .history: return "历史"
             case .favorites: return "收藏"
+            case .chasing: return "追更"
             case .likes: return "点赞"
             case .reservations: return "预约"
             }
@@ -22,12 +24,13 @@ final class LibraryModel {
             switch self {
             case .history: return "history"
             case .favorites: return "favorites"
+            case .chasing: return "chasing"
             case .likes: return "likes"
             case .reservations: return "reservations"
             }
         }
 
-        var needsLogin: Bool { self != .history }
+        var needsLogin: Bool { self != .history && self != .chasing }
     }
 
     var segment: Segment = .history
@@ -41,6 +44,7 @@ final class LibraryModel {
 
     private var generation = 0
     private var lastSyncedAt: Date?
+    private var chaseRefreshing = false
 
     nonisolated init() {}
 
@@ -50,6 +54,14 @@ final class LibraryModel {
         if segment == .history {
             if force { app.library.load() }
             await syncHistory(app: app, force: force)
+            guard current == generation else { return }
+            app.touchLibrary()
+            return
+        }
+        if segment == .chasing {
+            if force { app.library.load() }
+            await app.syncChaseShelf()
+            await refreshChaseCounts(app: app)
             guard current == generation else { return }
             app.touchLibrary()
             return
@@ -127,10 +139,37 @@ final class LibraryModel {
         }
     }
 
+    func refreshChaseCounts(app: AppModel) async {
+        guard !chaseRefreshing else { return }
+        chaseRefreshing = true
+        defer { chaseRefreshing = false }
+        for entry in app.library.chasing.prefix(50) {
+            guard let detail = try? await app.api.detail(entry.drama) else { continue }
+            app.library.refreshChase(drama: detail.drama, episodes: detail.episodes.count)
+        }
+    }
+
     func remove(_ drama: Drama, from segment: Segment, app: AppModel) async {
         if segment == .history {
             app.library.remove(dramaID: drama.id)
             app.touchLibrary()
+            return
+        }
+        if segment == .favorites, app.library.isFavorited(dramaID: drama.id) {
+            app.library.removeFavorite(dramaID: drama.id)
+            app.touchLibrary()
+            app.toast.show("已取消收藏", style: .success)
+            return
+        }
+        if segment == .chasing, app.library.isChasing(dramaID: drama.id) {
+            let wasSynced = app.library.chasing.first { $0.drama.id == drama.id }?.synced ?? false
+            app.library.removeChase(dramaID: drama.id)
+            app.touchLibrary()
+            app.toast.show("已取消追更", style: .success)
+            if wasSynced, drama.source == "hongguo", app.account.loggedIn {
+                try? await app.api.hongguoCommand(kind: "favorites", command: "remove", drama: drama)
+            }
+            await app.syncChaseShelf()
             return
         }
         let command = "remove"
@@ -139,6 +178,10 @@ final class LibraryModel {
             var next = cloudItems[segment] ?? []
             next.removeAll { $0.id == drama.id }
             cloudItems[segment] = next
+            if segment == .favorites {
+                app.cloudFavoriteIDs.remove(drama.id)
+                await app.syncChaseShelf()
+            }
             app.toast.show("已取消\(segment.title)", style: .success)
         } catch {
             app.toast.show(error.localizedDescription, style: .error)
@@ -149,10 +192,21 @@ final class LibraryModel {
         if segment == .history {
             return app.visibleHistory.map(\.drama)
         }
-        return cloudItems[segment] ?? []
+        if segment == .chasing {
+            return app.visibleChasing
+        }
+        let cloud = cloudItems[segment] ?? []
+        guard segment == .favorites else { return cloud }
+        let cloudIDs = Set(cloud.map(\.id))
+        return cloud + app.visibleLocalFavorites.filter { !cloudIDs.contains($0.id) }
     }
 
     func entry(for drama: Drama, app: AppModel) -> WatchEntry? {
         app.library.entry(for: drama.id)
+    }
+
+    func chaseNewEpisodes(for drama: Drama, app: AppModel) -> Int {
+        _ = app.libraryRevision
+        return app.library.chasing.first { $0.drama.id == drama.id }?.newEpisodes ?? 0
     }
 }

@@ -157,7 +157,7 @@ struct AccountSheet: View {
                 loggingIn = true
                 Task {
                     do {
-                        app.account = try await app.api.hongguoSmsLogin(mobile: mobile, code: code)
+                        app.applyLogin(try await app.api.hongguoSmsLogin(mobile: mobile, code: code))
                         app.toast.show("登录成功", style: .success)
                         dismiss()
                     } catch {
@@ -195,7 +195,7 @@ struct AccountSheet: View {
                     qrStatus = session.status
                     if let account, account.loggedIn {
                         AppLog.account.notice("QR login success name=\(account.name, privacy: .public)")
-                        app.account = account
+                        app.applyLogin(account)
                         app.toast.show("登录成功", style: .success)
                         dismiss()
                         return

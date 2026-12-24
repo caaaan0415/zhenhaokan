@@ -487,6 +487,10 @@ function legacyRequest(method, apiPath, params, access) {
   throw lastError;
 }
 
+function staleTokenError(error) {
+  return !!error && (error.apiCode === "5005" || error.apiCode === "5009");
+}
+
 function fetchAPI(apiPath, params) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const access = credentials();
@@ -494,7 +498,7 @@ function fetchAPI(apiPath, params) {
     try {
       payload = legacyRequest("GET", apiPath, params, access);
     } catch (error) {
-      if (attempt === 0 && access.anonymous && error && error.apiCode === "5005") {
+      if (attempt === 0 && access.anonymous && staleTokenError(error)) {
         invalidateToken(access);
         continue;
       }
@@ -739,7 +743,8 @@ function playlistExpired(error, address) {
     return false;
   }
   if (envelope === null) envelope = {};
-  return isRecord(envelope) && optionalString(envelope.msg) && codeText(envelope.code) === "5005";
+  const code = codeText(envelope.code);
+  return isRecord(envelope) && optionalString(envelope.msg) && (code === "5005" || code === "5009");
 }
 
 function resolveMedia(task) {

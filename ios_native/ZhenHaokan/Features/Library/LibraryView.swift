@@ -117,7 +117,7 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var content: some View {
-        if model.segment.needsLogin && !app.account.loggedIn {
+        if model.segment.needsLogin && !app.account.loggedIn && items.isEmpty {
             EmptyStateView(
                 icon: "person.crop.circle.badge.exclamationmark",
                 title: "登录后查看\(model.segment.title)",
@@ -133,7 +133,7 @@ struct LibraryView: View {
             EmptyStateView(
                 icon: model.segment == .history ? "clock" : "tray",
                 title: "暂无\(model.segment.title)",
-                message: model.segment == .history ? "看过的剧集会出现在这里。" : nil
+                message: emptyMessage
             )
         } else {
             LazyVGrid(
@@ -142,12 +142,28 @@ struct LibraryView: View {
             ) {
                 ForEach(items) { drama in
                     let entry = model.entry(for: drama, app: app)
-                    PosterArtwork(drama: drama, progress: entry?.progress)
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            app.play(drama, episode: entry?.episode, position: entry?.position)
+                    let newEpisodes = model.segment == .chasing ? model.chaseNewEpisodes(for: drama, app: app) : 0
+                    ZStack(alignment: .topTrailing) {
+                        PosterArtwork(drama: drama, progress: entry?.progress)
+                        if newEpisodes > 0 {
+                            Text("\(newEpisodes)集更新")
+                                .font(Typography.badge)
+                                .foregroundStyle(Palette.amber)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Capsule().fill(Palette.amber.opacity(0.22)))
+                                .padding(6)
                         }
-                        .contextMenu {
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if model.segment == .chasing {
+                            app.library.markChaseSeen(dramaID: drama.id)
+                            app.touchLibrary()
+                        }
+                        app.play(drama, episode: entry?.episode, position: entry?.position)
+                    }
+                    .contextMenu {
                             SourceMenuContent(
                                 drama: drama,
                                 episode: entry?.episode,
@@ -176,5 +192,15 @@ struct LibraryView: View {
                 ProgressView().tint(Palette.amber).padding(.vertical, 12)
             }
         }
+    }
+
+    private var emptyMessage: String? {
+        if model.segment == .history {
+            return "看过的剧集会出现在这里。"
+        }
+        if model.segment == .favorites, !app.channelsUnlocked, !app.library.favorites.isEmpty {
+            return "其他片源的收藏已记录，解锁频道后显示。"
+        }
+        return nil
     }
 }

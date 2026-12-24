@@ -86,7 +86,8 @@ func (d *Downloader) hongguoDanmaku(ctx context.Context, seriesID, videoID strin
 	pending := &hongguoDanmakuCall{done: make(chan struct{})}
 	client.danmakuPending[key] = pending
 	client.mu.Unlock()
-	ctx = context.WithValue(ctx, backgroundCatalogKey{}, true)
+	// 弹幕是用户正在看的内容，不再压到最低优先级：开播时封面、预加载都在抢并发，
+	// 低优先级会让首条弹幕饿到超时。签名与匿名 Cookie 仍走评论链路。
 	ctx = context.WithValue(ctx, hongguoCommentKey{}, true)
 	body := map[string]any{
 		"comment_source": 601, "server_channel": 1000, "group_id": videoID, "group_type": 30,

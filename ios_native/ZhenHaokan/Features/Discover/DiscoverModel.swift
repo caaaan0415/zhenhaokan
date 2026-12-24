@@ -56,8 +56,12 @@ final class DiscoverModel {
                     guard current == generation else { return }
                     liked = Set(saved.items.map(\.id))
                 }
+                await app.ensureCloudFavorites()
+                guard current == generation else { return }
+                favorited = app.cloudFavoriteIDs
             } else {
                 liked = []
+                favorited = []
             }
         } catch {
             guard current == generation else { return }
@@ -102,7 +106,13 @@ final class DiscoverModel {
             if kind == "likes" {
                 if wasOn { liked.remove(drama.id) } else { liked.insert(drama.id) }
             } else {
-                if wasOn { favorited.remove(drama.id) } else { favorited.insert(drama.id) }
+                if wasOn {
+                    favorited.remove(drama.id)
+                    app.cloudFavoriteIDs.remove(drama.id)
+                } else {
+                    favorited.insert(drama.id)
+                    app.cloudFavoriteIDs.insert(drama.id)
+                }
             }
             let message: String
             if kind == "likes" {
