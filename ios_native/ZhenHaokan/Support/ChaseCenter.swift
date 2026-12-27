@@ -63,6 +63,7 @@ final class ChaseCenter {
         await app.syncChaseShelf()
         var updates: [Update] = []
         for entry in app.library.chasing.prefix(50) {
+            if entry.drama.source != "hongguo", !app.channelsUnlocked { continue }
             guard let detail = try? await app.api.detail(entry.drama) else { continue }
             let current = detail.episodes.count
             guard current > 0 else { continue }

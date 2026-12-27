@@ -475,3 +475,47 @@ func TestNativeDownloadHLSRejectsLiveAndUnsupportedEncryption(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeDownloadsRemuxedMediaStaysPlayable(t *testing.T) {
+	data := bytes.Repeat([]byte("original"), 256)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(data)
+	}))
+	t.Cleanup(upstream.Close)
+	manager := downloadTestManager(t)
+	manager.resolve = func(ctx context.Context, job nativeDownloadJob) (providerMedia, error) {
+		return providerMedia{URL: upstream.URL + "/media.mp4", Quality: 1080}, nil
+	}
+	if _, err := manager.enqueueContext(context.Background(), downloadTestInput(1)); err != nil {
+		t.Fatal(err)
+	}
+	jobs := waitDownloads(t, manager, func(jobs []nativeDownloadJob) bool {
+		return len(jobs) == 1 && jobs[0].State == "completed"
+	})
+	job := jobs[0]
+	id := nativeDownloadID(job.Drama.ID, job.Index)
+	path := filepath.Join(manager.root, job.ID, "media.mp4")
+
+	// 解密 faststart 改写后文件大小和清单对不上，本地播放仍要能播。
+	remuxed := append([]byte("remuxed"), data...)
+	if err := os.WriteFile(path, remuxed, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	plan, ok, err := manager.localPlan(job.Drama.ID, job.Index)
+	if err != nil || !ok || plan.URL != path {
+		t.Fatalf("remuxed media rejected: ok=%v url=%q err=%v", ok, plan.URL, err)
+	}
+	if settled, _ := manager.snapshot(); settled[0].Bytes != int64(len(remuxed)) {
+		t.Fatalf("manifest bytes not reconciled: %d", settled[0].Bytes)
+	}
+
+	// 失败记录的文件实际完整时复活继续播。
+	manager.jobs[id].State, manager.jobs[id].Error = "failed", "本地文件缺失，请重新下载"
+	plan, ok, err = manager.localPlan(job.Drama.ID, job.Index)
+	if err != nil || !ok || plan.URL != path {
+		t.Fatalf("failed job with valid file rejected: ok=%v err=%v", ok, err)
+	}
+	if manager.jobs[id].State != "completed" {
+		t.Fatalf("failed job not revived: %q", manager.jobs[id].State)
+	}
+}

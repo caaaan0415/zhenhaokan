@@ -76,6 +76,11 @@ final class PlayerModel {
     private var volumeDragStart: Double?
     private var volumeDragHeight: CGFloat = 1
     private var volumeHudTask: Task<Void, Never>?
+    var seekHudVisible = false
+    var seekHudPosition: Double = 0
+    private var seekDragStart: Double?
+    private var seekDragOrigin: Double = 0
+    private var seekDragWidth: CGFloat = 1
     #if os(iOS)
     let systemVolume = SystemVolumeBridge()
     #endif
@@ -1221,7 +1226,7 @@ final class PlayerModel {
     var longPressSpeedActive: Bool { longPressSpeedBackup != nil }
 
     func beginLongPressSpeed() {
-        guard longPressSpeedBackup == nil else { return }
+        guard longPressSpeedBackup == nil, seekDragStart == nil else { return }
         longPressSpeedBackup = rate
         setRate(3)
     }
@@ -1230,6 +1235,34 @@ final class PlayerModel {
         guard let backup = longPressSpeedBackup else { return }
         longPressSpeedBackup = nil
         setRate(backup)
+    }
+
+    private var holdSpeedTask: Task<Void, Never>?
+    private var holdSpeedExhausted = false
+
+    func holdSpeedPressBegan() {
+        guard !holdSpeedExhausted, !longPressSpeedActive, holdSpeedTask == nil else { return }
+        holdSpeedTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.holdSpeedTask = nil
+            self.beginLongPressSpeed()
+        }
+    }
+
+    func holdSpeedPressMoved(_ translation: CGSize) {
+        guard !holdSpeedExhausted, hypot(translation.width, translation.height) > 48 else { return }
+        holdSpeedExhausted = true
+        holdSpeedTask?.cancel()
+        holdSpeedTask = nil
+        endLongPressSpeed()
+    }
+
+    func holdSpeedPressEnded() {
+        holdSpeedExhausted = false
+        holdSpeedTask?.cancel()
+        holdSpeedTask = nil
+        endLongPressSpeed()
     }
 
     func setQuality(_ value: Int) {
@@ -1245,22 +1278,7 @@ final class PlayerModel {
         aspect = value
     }
 
-    var scrubHudVisible = false
-    private var scrubBase: Double?
-
-    func scrubMoved(_ translationWidth: CGFloat, width: CGFloat) {
-        let base = scrubBase ?? position
-        scrubBase = base
-        guard duration > 0 else { return }
-        let next = min(max(base + Double(translationWidth / max(width, 1)) * duration, 0), duration)
-        if abs(next - position) > 0.01 { seek(to: next) }
-        scrubHudVisible = true
-    }
-
-    func scrubEnded() {
-        scrubBase = nil
-        scrubHudVisible = false
-    }
+    var volumeDragActive: Bool { volumeDragStart != nil }
 
     func volumeDragMoved(_ translationY: CGFloat, height: CGFloat) {
         if volumeDragStart == nil {
@@ -1280,6 +1298,35 @@ final class PlayerModel {
         volumeDragStart = nil
         app.settings.volume = volume
         scheduleVolumeHudHide()
+    }
+
+    var seekDragActive: Bool { seekDragStart != nil }
+
+    var seekDragDelta: Double {
+        guard seekDragStart != nil else { return 0 }
+        return seekHudPosition - seekDragOrigin
+    }
+
+    func seekDragMoved(_ translationX: CGFloat, width: CGFloat) {
+        guard duration > 0 else { return }
+        if seekDragStart == nil {
+            seekDragWidth = max(width, 1)
+            let origin = min(max(position, 0), duration)
+            seekDragStart = origin
+            seekDragOrigin = origin
+            seekHudPosition = origin
+            seekHudVisible = true
+        }
+        guard let start = seekDragStart else { return }
+        seekHudPosition = min(max(start + Double(translationX) / Double(seekDragWidth) * duration, 0), duration)
+    }
+
+    func seekDragEnded() {
+        guard seekDragStart != nil else { return }
+        seekDragStart = nil
+        let target = seekHudPosition
+        seekHudVisible = false
+        seek(to: target)
     }
 
     func applyVolume(_ value: Double) {
@@ -1502,6 +1549,7 @@ final class PlayerModel {
                     removing ? "已取消预约" : "已预约，\(season.drama.title)\(season.label)上线后提醒你",
                     style: .success
                 )
+                await app.reservations.check(app: app, force: true)
             } catch {
                 app.toast.show(error.localizedDescription, style: .error)
             }

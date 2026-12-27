@@ -426,15 +426,24 @@ private struct PlayerContentView: View {
                 .allowsHitTesting(false)
                 .transition(.opacity)
             }
-            if model.scrubHudVisible {
-                Text(PlayerScrubber.timeLabel(model.position))
-                    .font(.system(.headline, weight: .bold).monospacedDigit())
-                    .foregroundStyle(Palette.textPrimary)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
+            if model.seekHudVisible {
+                VStack(spacing: 8) {
+                    Image(systemName: model.seekDragDelta >= 0 ? "goforward.10" : "gobackward.10")
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(Palette.textPrimary)
+                    ProgressView(value: model.duration > 0 ? model.seekHudPosition / model.duration : 0)
+                        .tint(Palette.amber)
+                        .frame(width: 160)
+                    Text("\(PlayerScrubber.timeLabel(model.seekHudPosition)) / \(PlayerScrubber.timeLabel(model.duration))")
+                        .font(Typography.badge)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.textSecondary)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .allowsHitTesting(false)
+                .transition(.opacity)
             }
             if model.longPressSpeedActive {
                 Text("3.0x")
@@ -506,6 +515,7 @@ private struct PlayerContentView: View {
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 12)
                         .onChanged { value in
+                            guard model.volumeDragActive || (!model.seekDragActive && abs(value.translation.height) > abs(value.translation.width)) else { return }
                             model.volumeDragMoved(value.translation.height, height: proxy.size.height)
                         }
                         .onEnded { _ in
@@ -515,20 +525,23 @@ private struct PlayerContentView: View {
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 12)
                         .onChanged { value in
-                            model.scrubMoved(value.translation.width, width: proxy.size.width)
+                            guard !model.volumeDragActive, (!model.seekDragActive || abs(value.translation.width) >= abs(value.translation.height)) else { return }
+                            model.seekDragMoved(value.translation.width, width: proxy.size.width)
                         }
                         .onEnded { _ in
-                            model.scrubEnded()
+                            model.seekDragEnded()
                         }
                 )
-                .onLongPressGesture(minimumDuration: 0.4, maximumDistance: 32) {
-                } onPressingChanged: { pressing in
-                    if pressing {
-                        model.beginLongPressSpeed()
-                    } else {
-                        model.endLongPressSpeed()
-                    }
-                }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            model.holdSpeedPressMoved(value.translation)
+                            model.holdSpeedPressBegan()
+                        }
+                        .onEnded { _ in
+                            model.holdSpeedPressEnded()
+                        }
+                )
                 #endif
         }
     }

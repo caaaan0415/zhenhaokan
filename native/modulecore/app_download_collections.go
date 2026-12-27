@@ -43,9 +43,6 @@ func (manager *nativeDownloads) rawFilesValid(record nativeDownloadRecord) bool 
 		if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 {
 			return false
 		}
-		if name == "media.mp4" && record.Bytes > 0 && info.Size() != record.Bytes {
-			return false
-		}
 		if !strings.HasSuffix(name, ".m3u8") {
 			return true
 		}
@@ -70,6 +67,27 @@ func (manager *nativeDownloads) rawFilesValid(record nativeDownloadRecord) bool 
 		return true
 	}
 	return validate(record.File, 0)
+}
+
+// 解密 faststart 改写 media.mp4 后大小和清单对不上；以文件为准把清单修回去。
+func (manager *nativeDownloads) reconcileMediaSize(record *nativeDownloadRecord) bool {
+	changed := false
+	if record.File != "" {
+		file := filepath.Join(manager.jobDirectory(record.nativeDownloadJob), record.File)
+		info, err := os.Stat(file)
+		if err == nil && info.Mode().IsRegular() && info.Size() > 0 && record.Bytes != info.Size() {
+			record.Bytes = info.Size()
+			changed = true
+		}
+	}
+	if record.Output != "" {
+		info, err := os.Stat(manager.outputFile(record.Output))
+		if err == nil && info.Mode().IsRegular() && info.Size() > 0 && record.Bytes != info.Size() {
+			record.Bytes = info.Size()
+			changed = true
+		}
+	}
+	return changed
 }
 
 type nativeDownloadControlResult struct {

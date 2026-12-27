@@ -16,6 +16,7 @@ final class DownloadsModel {
 
     func load(app: AppModel) async {
         if jobs.isEmpty { loading = true }
+        await FFmpegDecoder.decryptCompletedDownloads()
         do {
             let all = try await app.api.downloads()
             jobs = all.filter { app.channelsUnlocked || $0.drama.source == "hongguo" }

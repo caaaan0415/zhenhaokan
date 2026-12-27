@@ -7,6 +7,7 @@ final class ReservationCenter {
     private struct StateFile: Codable {
         var version = 1
         var notified: [String] = []
+        var pending: [String] = []
         var reservedUpcoming: [String] = []
         var lastCheckAt: Date?
     }
@@ -16,6 +17,8 @@ final class ReservationCenter {
 
     private var state = StateFile()
     private var seeded = false
+    private var pendingIDs: [String] = []
+    private var launchCheckPending = true
     private var checking = false
 
     private let encoder: JSONEncoder
@@ -39,12 +42,14 @@ final class ReservationCenter {
         guard let data = try? Data(contentsOf: stateURL),
               let decoded = try? decoder.decode(StateFile.self, from: data) else { return }
         state = decoded
+        pendingIDs = decoded.pending
         seeded = true
         upcomingReserved = Set(decoded.reservedUpcoming)
     }
 
     private func save() {
         state.reservedUpcoming = Array(upcomingReserved)
+        state.pending = pendingIDs
         guard let data = try? encoder.encode(state) else { return }
         try? data.write(to: stateURL, options: .atomic)
     }
@@ -64,13 +69,16 @@ final class ReservationCenter {
     }
 
     func dismissAlert() {
-        guard !pendingAlerts.isEmpty else { return }
+        guard let first = pendingAlerts.first else { return }
         pendingAlerts.removeFirst()
+        pendingIDs.removeAll { $0 == first.sourceId }
+        save()
     }
 
     func check(app: AppModel, force: Bool = false) async {
         guard case AppModel.Phase.ready = app.phase, app.account.loggedIn, !checking else { return }
-        if !force, let last = state.lastCheckAt, Date().timeIntervalSince(last) < 600 { return }
+        if !force, !launchCheckPending, let last = state.lastCheckAt, Date().timeIntervalSince(last) < 600 { return }
+        launchCheckPending = false
         checking = true
         defer { checking = false }
         var items: [Drama] = []
@@ -98,18 +106,23 @@ final class ReservationCenter {
                 onlineDramas.append(drama)
             }
         }
-        upcomingReserved = upcoming
+        upcomingReserved = upcoming.union(upcomingReserved.subtracting(onlineIDs))
         if !seeded {
             seeded = true
             state.notified = Array(onlineIDs)
             save()
             return
         }
-        let fresh = onlineDramas.filter { !state.notified.contains($0.sourceId) }
-        if !fresh.isEmpty {
-            pendingAlerts = fresh
-            state.notified.append(contentsOf: fresh.map(\.sourceId))
+        var seen = Set<String>()
+        let fresh = onlineDramas.filter { drama in
+            !state.notified.contains(drama.sourceId) && seen.insert(drama.sourceId).inserted
         }
+        if !fresh.isEmpty {
+            state.notified.append(contentsOf: fresh.map(\.sourceId))
+            pendingIDs.append(contentsOf: fresh.map(\.sourceId))
+        }
+        let byID = Dictionary(onlineDramas.map { ($0.sourceId, $0) }, uniquingKeysWith: { first, _ in first })
+        pendingAlerts = pendingIDs.compactMap { byID[$0] }
         save()
     }
 }

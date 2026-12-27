@@ -549,11 +549,26 @@ func (manager *nativeDownloads) localPlan(drama string, index int) (nativePlan, 
 	if !nativeDownloadAvailable(record.nativeDownloadJob) {
 		return nativePlan{}, false, errNativeBuildSource
 	}
+	dirty := manager.reconcileMediaSize(record)
+	if record.State != "completed" && record.File != "" {
+		// 失败记录的文件可能已经完整（解密改写或重试残留）；校验通过就复活继续播。
+		if manager.localFilesValid(*record) {
+			record.State, record.Error = "completed", ""
+			dirty = true
+		}
+	}
 	if record.State != "completed" {
+		if dirty {
+			_ = manager.saveLocked()
+		}
 		if record.File != "" {
 			return nativePlan{}, true, errNativeLocalFile
 		}
 		return nativePlan{}, false, nil
+	}
+	if dirty {
+		record.Error = ""
+		_ = manager.saveLocked()
 	}
 	path := filepath.Join(manager.jobDirectory(record.nativeDownloadJob), record.File)
 	if !manager.localFilesValid(*record) {

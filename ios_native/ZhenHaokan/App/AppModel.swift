@@ -209,6 +209,7 @@ final class AppModel {
             await refreshAccount()
             await reservations.check(app: self)
             await chase.check(app: self)
+            Task { await FFmpegDecoder.decryptCompletedDownloads() }
         } catch {
             phase = .failed(error.localizedDescription)
         }
@@ -263,6 +264,7 @@ final class AppModel {
         }
         channelsUnlocked = true
         toast.show("已解锁其他频道", style: .success)
+        Task { await chase.check(app: self, force: true) }
         return true
     }
 
